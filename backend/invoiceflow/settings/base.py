@@ -15,6 +15,7 @@ env = environ.Env(
     EXTRACTION_TIMEOUT_SECONDS=(int, 30),
     GEMINI_API_KEY=(str, ""),
     GEMINI_MODEL=(str, "gemini-2.5-flash"),
+    PASSWORD_RESET_TIMEOUT=(int, 60 * 60),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -28,6 +29,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "rest_framework",
     # project apps are added here phase by phase
+    "apps.workspaces",
+    "apps.auth_ext",
+    "apps.parties",
 ]
 
 MIDDLEWARE = [
@@ -45,6 +49,17 @@ WSGI_APPLICATION = "invoiceflow.wsgi.application"
 DATABASES = {"default": env.db("DATABASE_URL")}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Auth: email login, UUID primary key (apps/auth_ext/models.py)
+AUTH_USER_MODEL = "auth_ext.User"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+PASSWORD_RESET_TIMEOUT = env("PASSWORD_RESET_TIMEOUT")  # seconds
+FRONTEND_URL = env("ALLOWED_ORIGIN")  # base of links we hand out, e.g. password reset
+
 # Sessions & CSRF
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_HTTPONLY = True
@@ -53,6 +68,7 @@ SESSION_COOKIE_SECURE = env("SESSION_COOKIE_SECURE")
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 CSRF_TRUSTED_ORIGINS = [env("ALLOWED_ORIGIN")]
+CSRF_FAILURE_VIEW = "invoiceflow.views.csrf_failure"
 
 # I18n / time. Stored datetimes are UTC; "today" for business logic is computed
 # in the workspace timezone via utils.dates.today_in_tz.

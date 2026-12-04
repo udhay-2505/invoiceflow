@@ -53,13 +53,32 @@ def _flatten(detail: Any) -> list[str]:
     return [str(detail)]
 
 
+def _field_errors(detail: Any, prefix: str, out: dict[str, list[str]]) -> None:
+    """Flatten nested serializer errors into dotted keys.
+
+    {"custom_values": {"<uuid>": ["Bad"]}}  ->  {"custom_values.<uuid>": ["Bad"]}
+    {"items": [{}, {"qty": ["Bad"]}]}       ->  {"items.1.qty": ["Bad"]}
+    """
+    if isinstance(detail, dict):
+        for key, value in detail.items():
+            _field_errors(value, f"{prefix}.{key}" if prefix else str(key), out)
+    elif isinstance(detail, list) and any(isinstance(item, dict | list) for item in detail):
+        for index, item in enumerate(detail):
+            _field_errors(item, f"{prefix}.{index}", out)
+    else:
+        messages = _flatten(detail)
+        if messages:
+            out[prefix] = messages
+
+
 def _validation_response(exc: exceptions.ValidationError) -> Response:
     detail = exc.detail
     if isinstance(detail, dict):
         non_field = _flatten(detail.get("non_field_errors", []))
-        fields = {
-            key: _flatten(value) for key, value in detail.items() if key != "non_field_errors"
-        }
+        fields: dict[str, list[str]] = {}
+        for key, value in detail.items():
+            if key != "non_field_errors":
+                _field_errors(value, key, fields)
         message = non_field[0] if non_field else "Validation failed."
         return _error(message, "validation_error", status.HTTP_422_UNPROCESSABLE_ENTITY, fields)
     messages = _flatten(detail)

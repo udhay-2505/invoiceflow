@@ -1,0 +1,119 @@
+"""Parties and custom-field definitions. Every queryset is scoped by WorkspaceScopeMixin."""
+
+from django.db.models import Prefetch, Q
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.parties.models import CustomFieldDefinition, CustomFieldValue, Party
+from apps.parties.serializers import CustomFieldDefinitionSerializer, PartySerializer
+from apps.workspaces.mixins import WorkspaceScopeMixin
+from invoiceflow.utils.pagination import StandardPagination
+from invoiceflow.utils.views import EnvelopeMixin
+
+HTTP_METHODS = ["get", "post", "put", "delete", "head", "options"]
+
+# type=customer also returns 'both' parties (they are customers too); likewise supplier.
+TYPE_FILTERS = {
+    "customer": Q(type__in=["customer", "both"]),
+    "supplier": Q(type__in=["supplier", "both"]),
+    "both": Q(type="both"),
+    "other": Q(type="other"),
+}
+SORT_FIELDS = {"display_name", "-display_name", "created_at", "-created_at"}
+TRUE_VALUES = {"true", "1"}
+FALSE_VALUES = {"false", "0"}
+
+
+class WorkspaceContextMixin:
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "workspace": self.get_workspace()}
+
+
+class PartyViewSet(
+    EnvelopeMixin, WorkspaceScopeMixin, WorkspaceContextMixin, viewsets.ModelViewSet
+):
+    """
+    GET    /api/parties/        ?type=&custom_type=&is_archived=&search=&sort=&page=&page_size=
+    GET    /api/parties/custom-types/   distinct custom party types in this workspace
+    POST   /api/parties/
+    GET    /api/parties/{id}/
+    PUT    /api/parties/{id}/
+    DELETE /api/parties/{id}/   archives; ?hard=true deletes permanently
+    """
+
+    serializer_class = PartySerializer
+    pagination_class = StandardPagination
+    http_method_names = HTTP_METHODS
+    queryset = Party.objects.prefetch_related(
+        Prefetch(
+            "custom_values",
+            queryset=CustomFieldValue.objects.select_related("definition"),
+        )
+    )
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action != "list":
+            return qs
+        params = self.request.query_params
+
+        party_type = params.get("type")
+        if party_type:
+            if party_type not in TYPE_FILTERS:
+                raise ValidationError({"type": ["Must be customer, supplier, both or other."]})
+            qs = qs.filter(TYPE_FILTERS[party_type])
+
+        custom_type = " ".join(params.get("custom_type", "").split())
+        if custom_type:
+            qs = qs.filter(type=Party.Type.OTHER, custom_type__iexact=custom_type)
+
+        archived = params.get("is_archived", "false").lower()
+        if archived not in TRUE_VALUES | FALSE_VALUES:
+            raise ValidationError({"is_archived": ["Must be true or false."]})
+        qs = qs.filter(is_archived=archived in TRUE_VALUES)
+
+        search = params.get("search", "").strip()
+        if search:
+            qs = qs.filter(Q(display_name__icontains=search) | Q(custom_type__icontains=search))
+
+        sort = params.get("sort", "display_name")
+        if sort not in SORT_FIELDS:
+            raise ValidationError({"sort": [f"Must be one of {', '.join(sorted(SORT_FIELDS))}."]})
+        return qs.order_by(sort, "id")
+
+    @action(detail=False, methods=["get"], url_path="custom-types")
+    def custom_types(self, request: Request) -> Response:
+        """Labels already used for 'other' parties, for the form's suggestions."""
+        types = (
+            Party.objects.filter(workspace=self.get_workspace(), type=Party.Type.OTHER)
+            .values_list("custom_type", flat=True)
+            .distinct()
+            .order_by("custom_type")
+        )
+        return Response(list(types))
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        party = self.get_object()
+        if request.query_params.get("hard", "").lower() in TRUE_VALUES:
+            party.delete()
+        elif not party.is_archived:
+            party.is_archived = True
+            party.save(update_fields=["is_archived", "updated_at"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CustomFieldDefinitionViewSet(
+    EnvelopeMixin, WorkspaceScopeMixin, WorkspaceContextMixin, viewsets.ModelViewSet
+):
+    """
+    GET/POST          /api/custom-fields/
+    GET/PUT/DELETE    /api/custom-fields/{id}/   (delete cascades to the stored values)
+    """
+
+    serializer_class = CustomFieldDefinitionSerializer
+    queryset = CustomFieldDefinition.objects.all()
+    http_method_names = HTTP_METHODS
+    pagination_class = None  # a handful per workspace
