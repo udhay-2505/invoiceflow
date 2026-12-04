@@ -37,6 +37,14 @@ class WorkspaceScopeError(exceptions.APIException):
     default_code = "workspace_scope"
 
 
+class Conflict(exceptions.APIException):
+    """The request is valid but conflicts with the resource's current state."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "This conflicts with the current state of the resource."
+    default_code = "conflict"
+
+
 def _error(message: str, code: str, http_status: int, fields: dict | None = None) -> Response:
     body: dict[str, Any] = {"message": message, "code": code}
     if fields:

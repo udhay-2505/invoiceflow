@@ -92,3 +92,60 @@ export interface Party {
   created_at: string
   updated_at: string
 }
+
+export type InvoiceDirection = 'incoming' | 'outgoing'
+export type ReviewStatus = 'pending_review' | 'confirmed'
+export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid'
+export type TimingStatus = 'no_due_date' | 'overdue' | 'due_soon' | 'not_due'
+export type DisplayBadge = 'paid' | 'overdue' | 'partially_paid' | 'unpaid'
+
+export interface InvoiceDocument {
+  id: string
+  original_filename: string
+  mime_type: string
+  size_bytes: number
+  created_at: string
+  /** Authenticated streaming URL (inline); append ?download=1 to download. */
+  file_url: string
+}
+
+/** Amounts are decimal strings ("1234.50"); status fields are null until a total exists. */
+export interface Invoice {
+  id: string
+  direction: InvoiceDirection
+  invoice_number: string | null
+  invoice_date: string | null
+  due_date: string | null
+  currency: string
+  description: string
+  subtotal: string | null
+  discount: string | null
+  tax_amount: string | null
+  total: string | null
+  review_status: ReviewStatus
+  is_duplicate_flag: boolean
+  party: { id: string; display_name: string } | null
+  documents: InvoiceDocument[]
+  payment_status: PaymentStatus | null
+  timing_status: TimingStatus | null
+  display_badge: DisplayBadge | null
+  amount_paid: string | null
+  outstanding: string | null
+  overpaid: string | null
+  /** Detail only. */
+  days_until_due?: number | null
+  days_overdue?: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ConfirmedInvoice extends Invoice {
+  duplicate_warning: boolean
+  duplicate_invoice_ids: string[]
+}
+
+export interface UploadResult {
+  document_id: string
+  invoice_id: string
+  direction: InvoiceDirection
+}

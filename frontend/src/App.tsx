@@ -8,6 +8,9 @@ import { useHealth } from './hooks/useHealth'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
 import DashboardPage from './pages/dashboard/DashboardPage'
+import InvoiceDetailPage from './pages/invoices/InvoiceDetailPage'
+import InvoiceListPage from './pages/invoices/InvoiceListPage'
+import InvoiceReviewPage from './pages/invoices/InvoiceReviewPage'
 import PartyDetailPage from './pages/parties/PartyDetailPage'
 import PartyFormPage from './pages/parties/PartyFormPage'
 import PartyListPage from './pages/parties/PartyListPage'
@@ -39,6 +42,9 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/invoices" element={<InvoiceListPage />} />
+            <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
+            <Route path="/invoices/:id/review" element={<InvoiceReviewPage />} />
             <Route path="/parties" element={<PartyListPage />} />
             <Route path="/parties/new" element={<PartyFormPage key="new" />} />
             <Route path="/parties/:id" element={<PartyDetailPage />} />

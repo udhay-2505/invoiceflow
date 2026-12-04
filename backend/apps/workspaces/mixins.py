@@ -23,3 +23,12 @@ class WorkspaceScopeMixin:
 
     def perform_create(self, serializer):
         serializer.save(workspace=self.get_workspace())
+
+
+class WorkspaceContextMixin:
+    """Puts the caller's workspace into serializer context as `workspace`.
+
+    Use together with WorkspaceScopeMixin (which provides get_workspace)."""
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "workspace": self.get_workspace()}

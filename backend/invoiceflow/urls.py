@@ -8,4 +8,6 @@ urlpatterns = [
     path("api/health/", health, name="health"),
     path("api/auth/", include("apps.auth_ext.urls")),
     path("api/", include("apps.parties.urls")),
+    path("api/", include("apps.documents.urls")),
+    path("api/", include("apps.invoices.urls")),
 ]

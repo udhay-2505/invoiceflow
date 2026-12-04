@@ -1,6 +1,6 @@
 """Parties and custom-field definitions. Every queryset is scoped by WorkspaceScopeMixin."""
 
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, RestrictedError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -9,7 +9,8 @@ from rest_framework.response import Response
 
 from apps.parties.models import CustomFieldDefinition, CustomFieldValue, Party
 from apps.parties.serializers import CustomFieldDefinitionSerializer, PartySerializer
-from apps.workspaces.mixins import WorkspaceScopeMixin
+from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
+from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
 
@@ -25,11 +26,6 @@ TYPE_FILTERS = {
 SORT_FIELDS = {"display_name", "-display_name", "created_at", "-created_at"}
 TRUE_VALUES = {"true", "1"}
 FALSE_VALUES = {"false", "0"}
-
-
-class WorkspaceContextMixin:
-    def get_serializer_context(self):
-        return {**super().get_serializer_context(), "workspace": self.get_workspace()}
 
 
 class PartyViewSet(
@@ -98,7 +94,12 @@ class PartyViewSet(
     def destroy(self, request: Request, *args, **kwargs) -> Response:
         party = self.get_object()
         if request.query_params.get("hard", "").lower() in TRUE_VALUES:
-            party.delete()
+            try:
+                party.delete()
+            except RestrictedError as exc:  # invoices reference it (invoices.party is RESTRICT)
+                raise Conflict(
+                    "This party has invoices, so it can't be deleted. Archive it instead."
+                ) from exc
         elif not party.is_archived:
             party.is_archived = True
             party.save(update_fields=["is_archived", "updated_at"])

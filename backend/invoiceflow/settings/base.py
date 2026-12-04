@@ -32,6 +32,8 @@ INSTALLED_APPS = [
     "apps.workspaces",
     "apps.auth_ext",
     "apps.parties",
+    "apps.invoices",
+    "apps.documents",
 ]
 
 MIDDLEWARE = [

@@ -21,6 +21,7 @@ export function AppLayout() {
         <span className="brand">{user?.workspace.name ?? 'InvoiceFlow'}</span>
         <nav className="app-nav">
           <NavLink to="/dashboard">Dashboard</NavLink>
+          <NavLink to="/invoices">Invoices</NavLink>
           <NavLink to="/parties">Parties</NavLink>
           <NavLink to="/settings/custom-fields">Settings</NavLink>
         </nav>
