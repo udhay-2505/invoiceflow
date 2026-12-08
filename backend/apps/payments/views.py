@@ -28,6 +28,7 @@ from apps.payments.serializers import (
     ReceiptSerializer,
     ReceiptUploadSerializer,
 )
+from apps.workspaces.audit import diff, log_action
 from apps.workspaces.mixins import WorkspaceScopeMixin, get_in_workspace_or_403
 from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.views import EnvelopeMixin
@@ -35,6 +36,19 @@ from invoiceflow.utils.views import EnvelopeMixin
 PAYMENTS = Payment.objects.prefetch_related(
     Prefetch("documents", queryset=Document.objects.order_by("created_at"))
 )
+
+
+def payment_snapshot(payment: Payment) -> dict:
+    """Audit-relevant payment fields (never the idempotency key: it's a client token)."""
+    return {
+        "invoice_id": payment.invoice_id,
+        "amount": paise_to_str(payment.amount_paise),
+        "payment_date": payment.payment_date,
+        "method": payment.method,
+        "reference": payment.reference,
+        "notes": payment.notes,
+        "is_overpayment_confirmed": payment.is_overpayment_confirmed,
+    }
 
 
 def overpayment_response(exc: services.OverpaymentNeedsConfirmation) -> Response:
@@ -94,6 +108,26 @@ class InvoicePaymentsView(EnvelopeMixin, WorkspaceScopeMixin, GenericAPIView):
             )
         except services.OverpaymentNeedsConfirmation as exc:
             return overpayment_response(exc)
+        if result.created:  # an idempotent replay records nothing new
+            payment = result.payment
+            log_action(
+                request,
+                payment,
+                "payment_added",
+                {
+                    "invoice_id": payment.invoice_id,
+                    "amount": paise_to_str(payment.amount_paise),
+                    "payment_date": payment.payment_date,
+                    "method": payment.method,
+                },
+            )
+            if payment.is_overpayment_confirmed:
+                log_action(
+                    request,
+                    payment,
+                    "overpayment_confirmed",
+                    {"overpaid_by": services.balance_payload(payment.invoice_id)["overpaid"]},
+                )
         return Response(
             payment_body(result),
             status=status.HTTP_201_CREATED if result.created else status.HTTP_200_OK,
@@ -108,6 +142,7 @@ class PaymentDetailView(EnvelopeMixin, WorkspaceScopeMixin, GenericAPIView):
 
     def put(self, request: Request, pk) -> Response:
         payment = self.get_payment(pk)
+        before = payment_snapshot(payment)
         serializer = PaymentUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -116,12 +151,49 @@ class PaymentDetailView(EnvelopeMixin, WorkspaceScopeMixin, GenericAPIView):
             )
         except services.OverpaymentNeedsConfirmation as exc:
             return overpayment_response(exc)
+        after = payment_snapshot(result.payment)
+        changed = diff(before, after)
+        if changed:
+            log_action(
+                request,
+                result.payment,
+                "payment_updated",
+                {
+                    "before": {k: v["before"] for k, v in changed.items()},
+                    "after": {k: v["after"] for k, v in changed.items()},
+                },
+            )
+            if after["is_overpayment_confirmed"] and not before["is_overpayment_confirmed"]:
+                log_action(
+                    request,
+                    result.payment,
+                    "overpayment_confirmed",
+                    {
+                        "overpaid_by": services.balance_payload(result.payment.invoice_id)[
+                            "overpaid"
+                        ]
+                    },
+                )
         return Response(payment_body(result))
 
     def delete(self, request: Request, pk) -> Response:
         payment = self.get_payment(pk)
         payment_id = str(payment.pk)
+        snapshot = payment_snapshot(payment)
         invoice_id = services.delete_payment(payment=payment, workspace=self.get_workspace())
+        log_action(
+            request,
+            payment,
+            "payment_deleted",
+            {
+                "invoice_id": snapshot["invoice_id"],
+                "amount": snapshot["amount"],
+                "payment_date": snapshot["payment_date"],
+                "method": snapshot["method"],
+            },
+            entity_type="payment",
+            entity_id=payment_id,
+        )
         return Response({"id": payment_id, "balance": services.balance_payload(invoice_id)})
 
 

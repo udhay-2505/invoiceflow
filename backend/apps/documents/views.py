@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from apps.documents import services
 from apps.documents.models import Document
 from apps.invoices.models import Invoice
+from apps.workspaces.audit import log_action
 from apps.workspaces.mixins import WorkspaceScopeMixin
 from invoiceflow.utils.exceptions import WorkspaceScopeError
 from invoiceflow.utils.views import EnvelopeMixin
@@ -59,6 +60,16 @@ class DocumentUploadView(EnvelopeMixin, WorkspaceScopeMixin, GenericAPIView):
             )
         except services.UploadRejected as exc:
             raise serializers.ValidationError({"file": [str(exc)]}) from exc
+        log_action(
+            request,
+            result.invoice,
+            "created",
+            {
+                "direction": result.invoice.direction,
+                "document_id": result.document.id,
+                "original_filename": result.document.original_filename,
+            },
+        )
         return Response(
             {
                 "document_id": str(result.document.id),

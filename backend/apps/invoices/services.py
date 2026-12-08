@@ -189,7 +189,6 @@ def delete_invoice(invoice: Invoice, workspace: Workspace) -> int:
         keys = list(documents.values_list("storage_key", flat=True))
         documents.delete()
         invoice.delete()
-        # TODO(Phase 8): AuditLog entry ("deleted") once apps.workspaces.AuditLog exists.
     delete_stored_files(keys)
     return len(keys)
 
@@ -207,7 +206,6 @@ def archive_invoice(invoice: Invoice, workspace: Workspace) -> Invoice:
         raise Conflict("Invoice is already archived")
     invoice.is_archived = True
     invoice.save(update_fields=["is_archived", "updated_at"])
-    # TODO(Phase 8): AuditLog entry ("archived") once apps.workspaces.AuditLog exists.
     return invoice
 
 
@@ -218,7 +216,6 @@ def unarchive_invoice(invoice: Invoice, workspace: Workspace) -> Invoice:
         raise Conflict("Invoice is not archived.")
     invoice.is_archived = False
     invoice.save(update_fields=["is_archived", "updated_at"])
-    # TODO(Phase 8): AuditLog entry ("unarchived") once apps.workspaces.AuditLog exists.
     return invoice
 
 

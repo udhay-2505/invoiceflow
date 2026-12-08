@@ -11,9 +11,28 @@ from apps.invoices import services
 from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
 from apps.invoices.serializers import InvoiceSerializer, InvoiceUpdateSerializer
+from apps.workspaces.audit import diff, log_action
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
+from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
+
+
+def invoice_snapshot(invoice: Invoice) -> dict:
+    """Audit-relevant invoice fields (amounts as decimal strings)."""
+    return {
+        "invoice_number": invoice.invoice_number,
+        "party_id": invoice.party_id,
+        "direction": invoice.direction,
+        "invoice_date": invoice.invoice_date,
+        "due_date": invoice.due_date,
+        "currency": invoice.currency,
+        "description": invoice.description,
+        "subtotal": paise_to_str(invoice.subtotal_paise),
+        "discount": paise_to_str(invoice.discount_paise),
+        "tax_amount": paise_to_str(invoice.tax_amount_paise),
+        "total": paise_to_str(invoice.total_paise),
+    }
 
 
 class InvoiceViewSet(
@@ -56,11 +75,16 @@ class InvoiceViewSet(
     def update(self, request: Request, *args, **kwargs) -> Response:
         """Partial semantics: fields left out of the body keep their current values."""
         invoice = self.get_object()
+        before = invoice_snapshot(invoice)
         serializer = InvoiceUpdateSerializer(
             invoice, data=request.data, partial=True, context=self.get_serializer_context()
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        # Only edits to confirmed invoices are audited; review-step autosaves aren't records yet.
+        changes = diff(before, invoice_snapshot(invoice))
+        if invoice.is_confirmed and changes:
+            log_action(request, invoice, "updated", changes)
         return Response(self._detail(invoice.pk))
 
     @action(detail=False, methods=["get"])
@@ -74,6 +98,12 @@ class InvoiceViewSet(
             invoice, duplicates = services.confirm_invoice(invoice.pk, self.get_workspace())
         except services.ConfirmationError as exc:
             raise ValidationError(exc.fields) from exc
+        log_action(
+            request,
+            invoice,
+            "confirmed",
+            {"total": paise_to_str(invoice.total_paise), "duplicate_warning": bool(duplicates)},
+        )
         data = self._detail(invoice.pk)
         data["duplicate_warning"] = bool(duplicates)
         data["duplicate_invoice_ids"] = [str(i) for i in duplicates]
@@ -106,17 +136,26 @@ class InvoiceViewSet(
     @action(detail=True, methods=["post"])
     def archive(self, request: Request, pk=None) -> Response:
         invoice = services.archive_invoice(self.get_object(), self.get_workspace())
+        log_action(request, invoice, "archived")
         return Response(self._detail(invoice.pk))
 
     @action(detail=True, methods=["post"])
     def unarchive(self, request: Request, pk=None) -> Response:
         invoice = services.unarchive_invoice(self.get_object(), self.get_workspace())
+        log_action(request, invoice, "unarchived")
         return Response(self._detail(invoice.pk))
 
     def destroy(self, request: Request, *args, **kwargs) -> Response:
         invoice = self.get_object()
-        invoice_id = str(invoice.pk)  # Django clears pk on delete
+        invoice_id = invoice.pk  # Django clears pk on delete
+        snapshot = invoice_snapshot(invoice)
+        snapshot["review_status"] = invoice.review_status
         deleted_documents = services.delete_invoice(invoice, self.get_workspace())
+        snapshot["deleted_documents"] = deleted_documents
+        log_action(
+            request, invoice, "deleted", snapshot, entity_type="invoice", entity_id=invoice_id
+        )
+        invoice_id = str(invoice_id)
         return Response({"id": invoice_id, "deleted_documents": deleted_documents})
 
     def _detail(self, pk) -> dict:

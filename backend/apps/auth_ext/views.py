@@ -27,6 +27,7 @@ from apps.auth_ext.serializers import (
     RegisterSerializer,
     UserSerializer,
 )
+from apps.workspaces.audit import diff, log_action
 
 
 def _user_payload(user: User) -> dict:
@@ -89,9 +90,21 @@ class MeView(APIView):
         return Response({"data": _user_payload(request.user)})
 
     def put(self, request: Request) -> Response:
+        workspace = request.user.profile.workspace
+        before = {
+            "timezone": workspace.timezone,
+            "reminder_window_days": workspace.reminder_window_days,
+        }
         serializer = MeUpdateSerializer(request.user, data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        workspace.refresh_from_db()
+        after = {
+            "timezone": workspace.timezone,
+            "reminder_window_days": workspace.reminder_window_days,
+        }
+        if changes := diff(before, after):  # workspace settings change (not the user's name)
+            log_action(request, workspace, "updated", changes)
         return Response({"data": _user_payload(user)})
 
 

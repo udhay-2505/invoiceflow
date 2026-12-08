@@ -1,7 +1,8 @@
-"""Workspace: the business that owns all data."""
+"""Workspace: the business that owns all data; and its immutable audit log."""
 
 import uuid
 
+from django.conf import settings
 from django.db import models
 
 
@@ -28,3 +29,47 @@ class Workspace(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class AuditLog(models.Model):
+    """Immutable record of a key action. Rows are never updated or deleted by the app:
+    save() refuses to change an existing row and delete() refuses outright. (Deleting a
+    whole workspace still cascades, as the schema requires.) Never store passwords,
+    tokens, session keys, API keys or raw AI responses in `changes`
+    (apps/workspaces/audit.py filters them)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="audit_logs")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="audit_logs",
+    )  # NULL for system actions
+    # invoice, payment, party, document, workspace, custom_field_definition
+    entity_type = models.CharField(max_length=50)
+    entity_id = models.UUIDField()
+    # created, updated, confirmed, deleted, archived, unarchived, payment_added,
+    # payment_updated, payment_deleted, overpayment_confirmed
+    action = models.CharField(max_length=50)
+    changes = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "audit_logs"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["workspace", "entity_type", "entity_id"]),
+            models.Index(fields=["workspace", "-created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.entity_type}:{self.entity_id} {self.action}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise PermissionError("Audit log entries are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Audit log entries can't be deleted.")
