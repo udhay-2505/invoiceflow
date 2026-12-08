@@ -1,17 +1,30 @@
 import axios from 'axios'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Controller, useForm, type FieldError } from 'react-hook-form'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Controller,
+  useForm,
+  useWatch,
+  type FieldError,
+  type RegisterOptions,
+} from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import type { InvoiceInput } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
 import { useParties } from '../../hooks/useParties'
-import type { ApiErrorBody, Invoice, InvoiceDirection } from '../../types/api'
+import type {
+  ApiErrorBody,
+  Extraction,
+  ExtractionFieldName,
+  Invoice,
+  InvoiceDirection,
+} from '../../types/api'
 import { maxLength, validateAmount, validateIsoDate } from '../../utils/validators'
 import { DIRECTION_LABELS } from './format'
 
 type FormValues = InvoiceInput
+type FieldName = keyof FormValues
 
-const FIELDS: (keyof FormValues)[] = [
+const FIELDS: FieldName[] = [
   'party_id',
   'direction',
   'invoice_number',
@@ -24,6 +37,19 @@ const FIELDS: (keyof FormValues)[] = [
   'tax_amount',
   'total',
 ]
+
+/** Which extracted field each form field came from (direction/description aren't extracted). */
+const EXTRACTED_FROM: Partial<Record<FieldName, ExtractionFieldName>> = {
+  party_id: 'party_name',
+  invoice_number: 'invoice_number',
+  invoice_date: 'invoice_date',
+  due_date: 'due_date',
+  currency: 'currency',
+  subtotal: 'subtotal',
+  discount: 'discount',
+  tax_amount: 'tax_amount',
+  total: 'total',
+}
 
 function toFormValues(invoice: Invoice): FormValues {
   return {
@@ -41,14 +67,18 @@ function toFormValues(invoice: Invoice): FormValues {
   }
 }
 
+/** Form value -> API value for one field. */
+function toApiValue<K extends FieldName>(name: K, value: FormValues[K]): InvoiceInput[K] {
+  if (name === 'invoice_date' || name === 'due_date') return ((value as string) || null) as InvoiceInput[K]
+  if (name === 'currency') return (value as string).trim().toUpperCase() as InvoiceInput[K]
+  if (typeof value === 'string') return value.trim() as InvoiceInput[K]
+  return value as InvoiceInput[K]
+}
+
 function toInput(values: FormValues): InvoiceInput {
-  return {
-    ...values,
-    invoice_number: values.invoice_number.trim(),
-    invoice_date: values.invoice_date || null,
-    due_date: values.due_date || null,
-    currency: values.currency.trim().toUpperCase(),
-  }
+  const out = {} as Record<FieldName, unknown>
+  for (const name of FIELDS) out[name] = toApiValue(name, values[name])
+  return out as unknown as InvoiceInput
 }
 
 function ErrorText({ error }: { error?: FieldError }) {
@@ -114,10 +144,18 @@ function PartyPicker({
   )
 }
 
+type SaveState = 'idle' | 'saving' | 'saved' | 'error'
+
 /**
- * Review/edit form for an invoice. Party and a positive total are required in the UI
- * because confirming (and editing a confirmed invoice) needs them; the server
- * re-checks everything.
+ * Review/edit form for an invoice.
+ *
+ * With `extraction`, fields are highlighted by AI confidence (amber = medium, red +
+ * "Unverified" = low or missing) until the user edits them, and validation notes show
+ * inline. With `onAutosave`, each field is saved when it loses focus (party: on change).
+ * Party and a positive total are required; the server re-checks everything.
+ *
+ * Remount (change `key`) to load new values: the form deliberately doesn't reset when
+ * `invoice` changes, so autosaves never clobber what the user is typing.
  */
 export function InvoiceForm({
   invoice,
@@ -125,73 +163,176 @@ export function InvoiceForm({
   onSubmit,
   onCancel,
   extraActions,
+  extraction,
+  onAutosave,
+  requireReady = false,
 }: {
   invoice: Invoice
   submitLabel: string
   onSubmit: (input: InvoiceInput) => Promise<void>
   onCancel?: () => void
   extraActions?: ReactNode
+  extraction?: Extraction | null
+  onAutosave?: (patch: Partial<InvoiceInput>) => Promise<void>
+  /** Disable submit until party and total are filled in. */
+  requireReady?: boolean
 }) {
   const [formError, setFormError] = useState<string | null>(null)
+  const [saveState, setSaveState] = useState<SaveState>('idle')
+  const lastSaved = useRef<Partial<Record<FieldName, unknown>>>(toInput(toFormValues(invoice)))
   const {
     register,
     handleSubmit,
     control,
     setError,
-    reset,
-    formState: { errors, isSubmitting },
+    trigger,
+    getValues,
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<FormValues>({
     defaultValues: toFormValues(invoice),
     mode: 'onBlur',
     reValidateMode: 'onChange',
   })
+  const [partyId, total] = useWatch({ control, name: ['party_id', 'total'] })
+  const ready = !requireReady || (!!partyId && !!total?.trim())
 
-  useEffect(() => reset(toFormValues(invoice)), [invoice, reset])
+  function applyServerErrors(error: unknown): boolean {
+    const fields = axios.isAxiosError<ApiErrorBody>(error)
+      ? (error.response?.data?.error?.fields ?? {})
+      : {}
+    let applied = false
+    for (const [key, messages] of Object.entries(fields)) {
+      if ((FIELDS as string[]).includes(key)) {
+        setError(key as FieldName, { type: 'server', message: messages.join(' ') }, { shouldFocus: !applied })
+        applied = true
+      }
+    }
+    return applied
+  }
+
+  async function autosave(name: FieldName) {
+    if (!onAutosave) return
+    if (!(await trigger(name))) return // invalid: the inline error explains why
+    const value = toApiValue(name, getValues(name))
+    if (lastSaved.current[name] === value) return
+    setSaveState('saving')
+    try {
+      await onAutosave({ [name]: value } as Partial<InvoiceInput>)
+      lastSaved.current[name] = value
+      setSaveState('saved')
+    } catch (error) {
+      applyServerErrors(error)
+      setSaveState('error')
+    }
+  }
+
+  /** register() plus save-on-blur. */
+  function field<K extends Exclude<FieldName, 'party_id'>>(
+    name: K,
+    rules?: RegisterOptions<FormValues, K>,
+  ) {
+    const registered = register(name, rules)
+    return {
+      ...registered,
+      onBlur: async (event: { target: unknown; type?: unknown }) => {
+        await registered.onBlur(event)
+        void autosave(name)
+      },
+    }
+  }
 
   const submit = handleSubmit(async (values) => {
     setFormError(null)
     try {
       await onSubmit(toInput(values))
     } catch (error) {
-      const fields = axios.isAxiosError<ApiErrorBody>(error)
-        ? (error.response?.data?.error?.fields ?? {})
-        : {}
-      let applied = false
-      for (const [key, messages] of Object.entries(fields)) {
-        if ((FIELDS as string[]).includes(key)) {
-          setError(key as keyof FormValues, { type: 'server', message: messages.join(' ') }, { shouldFocus: !applied })
-          applied = true
-        }
-      }
-      if (!applied) setFormError(errorMessage(error))
+      if (!applyServerErrors(error)) setFormError(errorMessage(error))
     }
   })
 
-  const amount = (name: 'subtotal' | 'discount' | 'tax_amount' | 'total', label: string, required = false) => (
-    <label className="field">
-      <span>
-        {label}
-        {required && ' *'}
+  /** Confidence highlight for a field, unless the user has edited it. */
+  function confidenceClass(name: FieldName): string {
+    const source = EXTRACTED_FROM[name]
+    if (!extraction || !source || dirtyFields[name]) return ''
+    const extracted = extraction.fields[source]
+    if (!extracted?.value || extracted.confidence === 'low') return ' conf-low'
+    if (extracted.confidence === 'medium') return ' conf-medium'
+    return ''
+  }
+
+  function unverified(name: FieldName) {
+    return confidenceClass(name) === ' conf-low' ? (
+      <span className="unverified" title="Not found or low confidence — please check">
+        Unverified
       </span>
-      <input
-        type="text"
-        inputMode="decimal"
-        placeholder="0.00"
-        aria-invalid={!!errors[name]}
-        aria-required={required}
-        {...register(name, {
-          validate: (v) => {
-            if (required && !v?.trim()) return 'Enter the invoice total.'
-            const check = validateAmount(v ?? '')
-            if (check !== true) return check
-            if (required && Number(v.replace(/,/g, '')) <= 0) return 'The total must be greater than zero.'
-            return true
-          },
-        })}
-      />
+    ) : null
+  }
+
+  /** Validation notes from extraction that belong to this field. */
+  function notesFor(name: FieldName) {
+    const source = EXTRACTED_FROM[name]
+    if (!extraction || !source || dirtyFields[name]) return null
+    const notes = extraction.validation.notes.filter((n) => n.field === source)
+    if (notes.length === 0) return null
+    return (
+      <>
+        {notes.map((n) => (
+          <small key={n.code} className="field-warning">
+            ⚠ {n.message}
+          </small>
+        ))}
+      </>
+    )
+  }
+
+  const label = (name: FieldName, text: string, required = false) => (
+    <span className="field-label">
+      {text}
+      {required && ' *'}
+      {unverified(name)}
+    </span>
+  )
+
+  const amount = (
+    name: 'subtotal' | 'discount' | 'tax_amount' | 'total',
+    text: string,
+    required = false,
+  ) => (
+    <label className={`field${confidenceClass(name)}`}>
+      {label(name, text, required)}
+      <div className="input-prefix">
+        <span aria-hidden="true">₹</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          placeholder="0.00"
+          aria-invalid={!!errors[name]}
+          aria-required={required}
+          {...field(name, {
+            validate: (v) => {
+              if (required && !v?.trim()) return 'Enter the invoice total.'
+              const check = validateAmount(v ?? '')
+              if (check !== true) return check
+              if (required && Number(v.replace(/,/g, '')) <= 0)
+                return 'The total must be greater than zero.'
+              return true
+            },
+          })}
+        />
+      </div>
       <ErrorText error={errors[name]} />
+      {notesFor(name)}
     </label>
   )
+
+  const partyName = extraction?.fields.party_name?.value
+  const matched = !!extraction?.validation.matched_party_id && partyId === extraction.validation.matched_party_id
+  const newPartyParams = new URLSearchParams()
+  if (partyName) newPartyParams.set('display_name', partyName)
+  if (extraction?.fields.party_gstin?.value) newPartyParams.set('gstin', extraction.fields.party_gstin.value)
+  if (extraction?.fields.party_address?.value)
+    newPartyParams.set('billing_address', extraction.fields.party_address.value)
+  const newPartyHref = `/parties/new${newPartyParams.size ? `?${newPartyParams}` : ''}`
 
   return (
     <form className="form-card invoice-form" onSubmit={submit} noValidate>
@@ -202,34 +343,47 @@ export function InvoiceForm({
       )}
 
       <div className="form-grid">
-        <div className="field">
-          <span>Party *</span>
+        <div className={`field${confidenceClass('party_id')}`}>
+          <span className="field-label">
+            Party *
+            {matched && <span className="badge status-paid">Matched</span>}
+            {unverified('party_id')}
+          </span>
           <Controller
             control={control}
             name="party_id"
             rules={{ validate: (v) => !!v || 'Choose the customer or supplier for this invoice.' }}
-            render={({ field }) => (
+            render={({ field: f }) => (
               <PartyPicker
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
+                value={f.value}
+                onChange={(id) => {
+                  f.onChange(id)
+                  void autosave('party_id') // a selection is a deliberate commit
+                }}
+                onBlur={f.onBlur}
                 initial={invoice.party}
                 invalid={!!errors.party_id}
               />
             )}
           />
           <ErrorText error={errors.party_id} />
+          {partyName && (
+            <small className="muted">
+              On the document: <strong>{partyName}</strong>
+              {!extraction?.validation.matched_party_id && ' (no matching party found)'}
+            </small>
+          )}
           <small>
-            <Link to="/parties/new" target="_blank" rel="noreferrer">
-              Add a new party
+            <Link to={newPartyHref} target="_blank" rel="noreferrer">
+              + Create new party
             </Link>{' '}
-            <span className="muted">(opens in a new tab)</span>
+            <span className="muted">(opens in a new tab, pre-filled from the document)</span>
           </small>
         </div>
 
         <label className="field">
-          <span>Direction *</span>
-          <select {...register('direction', { required: 'Choose a direction.' })}>
+          <span className="field-label">Direction *</span>
+          <select {...field('direction', { required: 'Choose a direction.' })}>
             {(Object.keys(DIRECTION_LABELS) as InvoiceDirection[]).map((d) => (
               <option key={d} value={d}>
                 {DIRECTION_LABELS[d]}
@@ -239,24 +393,33 @@ export function InvoiceForm({
           <ErrorText error={errors.direction} />
         </label>
 
-        <label className="field">
-          <span>Invoice number</span>
-          <input aria-invalid={!!errors.invoice_number} {...register('invoice_number', { validate: maxLength(100) })} />
+        <label className={`field${confidenceClass('invoice_number')}`}>
+          {label('invoice_number', 'Invoice number')}
+          <input
+            aria-invalid={!!errors.invoice_number}
+            {...field('invoice_number', { validate: maxLength(100) })}
+          />
           <ErrorText error={errors.invoice_number} />
+          {notesFor('invoice_number')}
         </label>
 
-        <label className="field">
-          <span>Invoice date</span>
-          <input type="date" aria-invalid={!!errors.invoice_date} {...register('invoice_date', { validate: (v) => validateIsoDate(v ?? '') })} />
+        <label className={`field${confidenceClass('invoice_date')}`}>
+          {label('invoice_date', 'Invoice date')}
+          <input
+            type="date"
+            aria-invalid={!!errors.invoice_date}
+            {...field('invoice_date', { validate: (v) => validateIsoDate(v ?? '') })}
+          />
           <ErrorText error={errors.invoice_date} />
+          {notesFor('invoice_date')}
         </label>
 
-        <label className="field">
-          <span>Due date</span>
+        <label className={`field${confidenceClass('due_date')}`}>
+          {label('due_date', 'Due date')}
           <input
             type="date"
             aria-invalid={!!errors.due_date}
-            {...register('due_date', {
+            {...field('due_date', {
               deps: ['invoice_date'],
               validate: (v, form) => {
                 const check = validateIsoDate(v ?? '')
@@ -268,19 +431,22 @@ export function InvoiceForm({
             })}
           />
           <ErrorText error={errors.due_date} />
+          {notesFor('due_date')}
         </label>
 
-        <label className="field">
-          <span>Currency *</span>
+        <label className={`field${confidenceClass('currency')}`}>
+          {label('currency', 'Currency', true)}
           <input
             maxLength={3}
             className="uppercase"
             aria-invalid={!!errors.currency}
-            {...register('currency', {
-              validate: (v) => /^[A-Za-z]{3}$/.test(v.trim()) || 'Use a 3-letter currency code, e.g. INR.',
+            {...field('currency', {
+              validate: (v) =>
+                /^[A-Za-z]{3}$/.test(v.trim()) || 'Use a 3-letter currency code, e.g. INR.',
             })}
           />
           <ErrorText error={errors.currency} />
+          {notesFor('currency')}
         </label>
       </div>
 
@@ -290,22 +456,41 @@ export function InvoiceForm({
         {amount('tax_amount', 'Tax amount')}
         {amount('total', 'Total', true)}
       </div>
-      <p className="muted small">Amounts are stored as shown on the document; the total isn't recalculated.</p>
+      <p className="muted small">
+        Amounts are stored as shown on the document; the total isn't recalculated.
+      </p>
 
       <label className="field">
-        <span>Description / notes</span>
-        <textarea rows={3} aria-invalid={!!errors.description} {...register('description', { validate: maxLength(5000) })} />
+        <span className="field-label">Description / notes</span>
+        <textarea
+          rows={3}
+          aria-invalid={!!errors.description}
+          {...field('description', { validate: maxLength(5000) })}
+        />
         <ErrorText error={errors.description} />
       </label>
 
       <div className="form-actions">
+        {onAutosave && (
+          <span className="save-state small muted" aria-live="polite">
+            {saveState === 'saving' && 'Saving…'}
+            {saveState === 'saved' && 'All changes saved'}
+            {saveState === 'error' && <span className="field-error">Couldn't save a change</span>}
+          </span>
+        )}
         {extraActions}
         {onCancel && (
           <button type="button" className="btn-secondary" onClick={onCancel}>
             Cancel
           </button>
         )}
-        <button type="submit" className="btn-primary" disabled={isSubmitting}>
+        <button
+          type="submit"
+          className="btn-primary"
+          disabled={isSubmitting || !ready}
+          title={ready ? undefined : 'Choose a party and enter the total first'}
+        >
+          {isSubmitting && <span className="spinner" aria-hidden="true" />}
           {isSubmitting ? 'Saving…' : submitLabel}
         </button>
       </div>

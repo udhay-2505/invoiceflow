@@ -5,6 +5,8 @@ import { useDeleteParty, useParty, useSetArchived } from '../../hooks/useParties
 import type { CustomFieldDefinition } from '../../types/api'
 import { formatDate } from '../../utils/dates'
 import { formatINRFromDecimal } from '../../utils/money'
+import { DirectionBadge, PaymentStatusBadge, TimingStatusBadge } from '../invoices/components'
+import { formatAmount } from '../invoices/format'
 import { partyTypeLabel } from './labels'
 
 /** Display text for a stored custom value; '' when unset (Field shows a dash). */
@@ -46,6 +48,8 @@ export default function PartyDetailPage() {
   if (isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const valuesByDef = new Map(party.custom_values.map((v) => [v.definition_id, v]))
+  const invoices = party.invoices ?? []
+  const summary = party.payment_summary
 
   const onDelete = async () => {
     const ok = window.confirm(
@@ -125,14 +129,76 @@ export default function PartyDetailPage() {
           )}
         </section>
 
-        <section className="card">
-          <h2>Related invoices</h2>
-          <p className="muted">Invoices for this party will appear here once invoice upload is available.</p>
+        <section className="card card-wide" aria-labelledby="party-invoices">
+          <div className="section-header">
+            <h2 id="party-invoices">Related invoices</h2>
+            {summary && summary.invoice_count > invoices.length && (
+              <span className="muted small">
+                Latest {invoices.length} of {summary.invoice_count}
+              </span>
+            )}
+          </div>
+          {invoices.length === 0 ? (
+            <p className="empty-state">No invoices yet</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Invoice #</th>
+                    <th>Dir.</th>
+                    <th className="hide-sm">Date</th>
+                    <th className="num">Total</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.map((inv) => (
+                    <tr key={inv.id} className="row-link" onClick={() => navigate(`/invoices/${inv.id}`)}>
+                      <td>
+                        <Link to={`/invoices/${inv.id}`} onClick={(e) => e.stopPropagation()}>
+                          {inv.invoice_number || <span className="muted">(no number)</span>}
+                        </Link>
+                      </td>
+                      <td>
+                        <DirectionBadge direction={inv.direction} />
+                      </td>
+                      <td className="hide-sm">{formatDate(inv.invoice_date)}</td>
+                      <td className="num">{formatAmount(inv.total)}</td>
+                      <td>
+                        <span className="badge-row">
+                          <PaymentStatusBadge status={inv.payment_status} />
+                          {inv.timing_status && <TimingStatusBadge status={inv.timing_status} />}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
-        <section className="card">
-          <h2>Payment history</h2>
-          <p className="muted">Payments recorded against this party's invoices will appear here.</p>
+        <section className="card" aria-labelledby="party-payments">
+          <h2 id="party-payments">Payment history</h2>
+          {!summary || summary.payment_count === 0 ? (
+            <>
+              <p className="empty-state">No payments yet</p>
+              {summary && summary.invoice_count > 0 && (
+                <dl className="dl">
+                  <Field label="Total outstanding" value={formatAmount(summary.total_outstanding)} />
+                  <Field label="Invoices" value={String(summary.invoice_count)} />
+                </dl>
+              )}
+            </>
+          ) : (
+            <dl className="dl">
+              <Field label="Total paid" value={formatAmount(summary.total_paid)} />
+              <Field label="Total outstanding" value={formatAmount(summary.total_outstanding)} />
+              <Field label="Invoices" value={String(summary.invoice_count)} />
+              <Field label="Payments recorded" value={String(summary.payment_count)} />
+            </dl>
+          )}
         </section>
       </div>
     </>

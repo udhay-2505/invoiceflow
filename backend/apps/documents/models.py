@@ -19,7 +19,16 @@ class Document(models.Model):
     invoice = models.ForeignKey(
         Invoice, on_delete=models.CASCADE, null=True, blank=True, related_name="documents"
     )
-    # payment FK (documents.payment_id -> payments) is added with the payments app in Phase 5.
+    # Receipt / proof of payment. documents.payment_id is the single authoritative link
+    # (payments have no document column). SET_NULL: deleting a payment removes its
+    # receipt-only documents explicitly (see apps/payments/services.py).
+    payment = models.ForeignKey(
+        "payments.Payment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="documents",
+    )
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="documents_uploaded"
     )
@@ -28,7 +37,10 @@ class Document(models.Model):
     class Meta:
         db_table = "documents"
         ordering = ["created_at"]
-        indexes = [models.Index(fields=["workspace", "invoice"])]
+        indexes = [
+            models.Index(fields=["workspace", "invoice"]),
+            models.Index(fields=["workspace", "payment"]),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(size_bytes__gt=0), name="document_size_positive"

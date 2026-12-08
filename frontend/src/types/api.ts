@@ -89,8 +89,31 @@ export interface Party {
   notes: string
   is_archived: boolean
   custom_values: CustomFieldValue[]
+  /** Single-party responses only: latest 10 confirmed invoices, newest first. */
+  invoices?: PartyInvoice[]
+  /** Single-party responses only: totals over all the party's confirmed invoices. */
+  payment_summary?: PartyPaymentSummary
   created_at: string
   updated_at: string
+}
+
+export interface PartyInvoice {
+  id: string
+  invoice_number: string | null
+  invoice_date: string | null
+  due_date: string | null
+  total: string | null
+  direction: 'incoming' | 'outgoing'
+  payment_status: 'unpaid' | 'partially_paid' | 'paid' | null
+  timing_status: 'no_due_date' | 'overdue' | 'due_soon' | 'not_due' | null
+  display_badge: 'paid' | 'overdue' | 'partially_paid' | 'unpaid' | null
+}
+
+export interface PartyPaymentSummary {
+  total_paid: string
+  total_outstanding: string
+  invoice_count: number
+  payment_count: number
 }
 
 export type InvoiceDirection = 'incoming' | 'outgoing'
@@ -124,6 +147,8 @@ export interface Invoice {
   total: string | null
   review_status: ReviewStatus
   is_duplicate_flag: boolean
+  /** Hidden from the main list; confirmed invoices only. */
+  is_archived: boolean
   party: { id: string; display_name: string } | null
   documents: InvoiceDocument[]
   payment_status: PaymentStatus | null
@@ -148,4 +173,139 @@ export interface UploadResult {
   document_id: string
   invoice_id: string
   direction: InvoiceDirection
+}
+
+export type ExtractionFieldName =
+  | 'party_name'
+  | 'party_gstin'
+  | 'party_address'
+  | 'invoice_number'
+  | 'invoice_date'
+  | 'due_date'
+  | 'subtotal'
+  | 'discount'
+  | 'tax_amount'
+  | 'total'
+  | 'currency'
+
+export type Confidence = 'high' | 'medium' | 'low'
+
+export interface ExtractionField {
+  value: string | null
+  confidence: Confidence
+}
+
+export interface ExtractionNote {
+  field: ExtractionFieldName
+  code: string
+  message: string
+}
+
+export interface ExtractionValidation {
+  matched_party_id: string | null
+  currency_mismatch: boolean
+  due_date_before_invoice_date: boolean
+  duplicate_check: { is_duplicate: boolean; matching_invoice_id: string | null }
+  notes: ExtractionNote[]
+}
+
+export interface Extraction {
+  status: 'success' | 'partial' | 'failed'
+  fields: Record<ExtractionFieldName, ExtractionField>
+  validation: ExtractionValidation
+  model_used: string
+  extracted_at: string
+  user_confirmed_at: string | null
+}
+
+export interface ExtractionResponse {
+  extraction: Extraction
+  invoice: Invoice
+}
+
+export type PaymentMethod = 'cash' | 'upi' | 'bank_transfer' | 'card' | 'cheque' | 'other'
+
+/** Derived, never stored. Decimal strings; outstanding is floored at 0. */
+export interface Balance {
+  amount_paid: string | null
+  outstanding: string | null
+  overpaid: string | null
+}
+
+export interface Payment {
+  id: string
+  invoice_id: string
+  amount: string
+  payment_date: string
+  method: PaymentMethod
+  reference: string
+  notes: string
+  is_overpayment_confirmed: boolean
+  idempotency_key: string
+  documents: InvoiceDocument[]
+  created_at: string
+  updated_at: string
+}
+
+export interface PaymentList {
+  payments: Payment[]
+  balance: Balance
+}
+
+export interface PaymentResult {
+  payment: Payment
+  balance: Balance
+  warning?: 'duplicate_payment'
+}
+
+export interface DashboardSummary {
+  receivables: { total_invoiced: string; total_received: string; outstanding: string }
+  payables: { total_invoiced: string; total_paid: string; outstanding: string }
+  overdue: {
+    incoming_count: number
+    incoming_amount: string
+    outgoing_count: number
+    outgoing_amount: string
+  }
+  due_soon: { incoming_count: number; outgoing_count: number }
+  invoices_this_month: number
+}
+
+export type ChartView = 'weekly' | 'monthly' | 'yearly'
+
+export interface ActivityChart {
+  view: ChartView
+  period: number
+  period_label: string
+  start_date: string
+  end_date: string
+  labels: string[]
+  /** Decimal strings, one per label; incoming payments (money in). */
+  income: string[]
+  /** Decimal strings, one per label; outgoing payments (money out). */
+  expense: string[]
+}
+
+export interface DeadlineAlert {
+  id: string
+  invoice_number: string | null
+  party: { id: string; display_name: string } | null
+  direction: InvoiceDirection
+  due_date: string
+  total: string
+  outstanding: string
+  payment_status: 'unpaid' | 'partially_paid'
+  timing_status: 'overdue' | 'due_soon'
+  days_overdue: number | null
+  days_until_due: number | null
+}
+
+export interface RecentPayment {
+  id: string
+  amount: string
+  payment_date: string
+  method: PaymentMethod
+  invoice: { id: string; invoice_number: string | null; direction: InvoiceDirection }
+  party: { id: string; display_name: string } | null
+  created_at: string
 }

@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.invoices.services import party_activity
 from apps.parties.models import CustomFieldDefinition, CustomFieldValue, Party
 from apps.parties.serializers import CustomFieldDefinitionSerializer, PartySerializer
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
@@ -35,8 +36,8 @@ class PartyViewSet(
     GET    /api/parties/        ?type=&custom_type=&is_archived=&search=&sort=&page=&page_size=
     GET    /api/parties/custom-types/   distinct custom party types in this workspace
     POST   /api/parties/
-    GET    /api/parties/{id}/
-    PUT    /api/parties/{id}/
+    GET    /api/parties/{id}/   + "invoices" (latest 10 confirmed) and "payment_summary"
+    PUT    /api/parties/{id}/   (single-party responses all carry the activity fields)
     DELETE /api/parties/{id}/   archives; ?hard=true deletes permanently
     """
 
@@ -79,6 +80,22 @@ class PartyViewSet(
         if sort not in SORT_FIELDS:
             raise ValidationError({"sort": [f"Must be one of {', '.join(sorted(SORT_FIELDS))}."]})
         return qs.order_by(sort, "id")
+
+    def _with_activity(self, response: Response) -> Response:
+        """Add the party's invoices and payment summary to a single-party response."""
+        party_id = response.data["id"]
+        party = Party.objects.get(pk=party_id, workspace=self.get_workspace())
+        response.data.update(party_activity(party, self.get_workspace()))
+        return response
+
+    def retrieve(self, request: Request, *args, **kwargs) -> Response:
+        return self._with_activity(super().retrieve(request, *args, **kwargs))
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        return self._with_activity(super().create(request, *args, **kwargs))
+
+    def update(self, request: Request, *args, **kwargs) -> Response:
+        return self._with_activity(super().update(request, *args, **kwargs))
 
     @action(detail=False, methods=["get"], url_path="custom-types")
     def custom_types(self, request: Request) -> Response:

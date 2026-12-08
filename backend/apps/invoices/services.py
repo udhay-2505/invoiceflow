@@ -10,14 +10,20 @@ import logging
 from datetime import date
 
 from django.db import transaction
-from django.db.models import BigIntegerField, QuerySet, Value
+from django.db.models import Count, F, QuerySet, Sum
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from apps.documents.models import Document
+from apps.extraction.models import ExtractionRecord
 from apps.invoices.models import Invoice
+from apps.payments.models import Payment
+from apps.payments.services import paid_total, paid_total_subquery
 from apps.workspaces.models import Workspace
 from invoiceflow.utils.exceptions import Conflict
+from invoiceflow.utils.fields import paise_to_str
 from services.storage import get_storage_backend
-from utils.dates import today_in_tz
+from utils.dates import days_between, today_in_tz
 from utils.status import InvoiceStatus, derive_status, due_soon_cutoff, status_annotations
 
 logger = logging.getLogger(__name__)
@@ -29,16 +35,16 @@ def workspace_today(workspace: Workspace) -> date:
 
 
 # --- amount paid -------------------------------------------------------------------
-# Payments arrive in Phase 5. Until then nothing has been paid; these two functions are
-# the only places that change when payments exist (Sum of payments.amount_paise).
+# Derived from real Payment rows; the single definition lives in apps/payments/services.
 
 
 def amount_paid_expression():
-    return Value(0, output_field=BigIntegerField())
+    """Pre-aggregated SUM(payments.amount_paise) per invoice, for querysets."""
+    return paid_total_subquery()
 
 
 def amount_paid_for(invoice: Invoice) -> int:
-    return 0
+    return paid_total(invoice.pk)
 
 
 # --- status ------------------------------------------------------------------------
@@ -131,6 +137,8 @@ def confirm_invoice(invoice_id, workspace: Workspace) -> tuple[Invoice, list]:
     invoice.review_status = Invoice.ReviewStatus.CONFIRMED
     invoice.is_duplicate_flag = bool(duplicates)
     invoice.save(update_fields=["review_status", "is_duplicate_flag", "updated_at"])
+    # Record when the user reviewed and saved what the AI extracted (accuracy audits).
+    ExtractionRecord.objects.filter(invoice=invoice).update(user_confirmed_at=timezone.now())
     return invoice, duplicates
 
 
@@ -158,18 +166,169 @@ def delete_stored_files(storage_keys: list[str]) -> None:
             logger.exception("Could not delete stored file %s", key)
 
 
-def delete_pending_invoice(invoice: Invoice) -> int:
-    """Delete a pending-review invoice and its documents (rows and files).
+def has_payments(invoice_id) -> bool:
+    return Payment.objects.filter(invoice_id=invoice_id).exists()
 
-    Confirmed invoices are financial records and can't be deleted (409).
-    Returns the number of documents removed.
+
+HAS_PAYMENTS_MESSAGE = "Cannot delete an invoice that has recorded payments. Archive it instead."
+
+
+def delete_invoice(invoice: Invoice, workspace: Workspace) -> int:
+    """Delete an invoice and its documents (rows and files). Returns documents removed.
+
+    pending_review: always deletable. Confirmed (archived or not): only while it has no
+    payments; with payments it is a financial record (409, archive it instead). The row
+    lock matches the one payment creation takes, so a payment can't slip in between the
+    check and the delete.
     """
-    if invoice.is_confirmed:
-        raise Conflict("Confirmed invoices can't be deleted.")
     with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk, workspace=workspace)
+        if invoice.is_confirmed and has_payments(invoice.pk):
+            raise Conflict(HAS_PAYMENTS_MESSAGE)
         documents = Document.objects.select_for_update().filter(invoice=invoice)
         keys = list(documents.values_list("storage_key", flat=True))
         documents.delete()
         invoice.delete()
+        # TODO(Phase 8): AuditLog entry ("deleted") once apps.workspaces.AuditLog exists.
     delete_stored_files(keys)
     return len(keys)
+
+
+# --- archive -----------------------------------------------------------------------
+
+
+@transaction.atomic
+def archive_invoice(invoice: Invoice, workspace: Workspace) -> Invoice:
+    """Hide a confirmed invoice from the main list; it stays a full financial record."""
+    invoice = Invoice.objects.select_for_update().get(pk=invoice.pk, workspace=workspace)
+    if not invoice.is_confirmed:
+        raise Conflict("Only confirmed invoices can be archived.")
+    if invoice.is_archived:
+        raise Conflict("Invoice is already archived")
+    invoice.is_archived = True
+    invoice.save(update_fields=["is_archived", "updated_at"])
+    # TODO(Phase 8): AuditLog entry ("archived") once apps.workspaces.AuditLog exists.
+    return invoice
+
+
+@transaction.atomic
+def unarchive_invoice(invoice: Invoice, workspace: Workspace) -> Invoice:
+    invoice = Invoice.objects.select_for_update().get(pk=invoice.pk, workspace=workspace)
+    if not invoice.is_archived:
+        raise Conflict("Invoice is not archived.")
+    invoice.is_archived = False
+    invoice.save(update_fields=["is_archived", "updated_at"])
+    # TODO(Phase 8): AuditLog entry ("unarchived") once apps.workspaces.AuditLog exists.
+    return invoice
+
+
+# --- per-party activity ------------------------------------------------------------
+
+PARTY_RECENT_INVOICES = 10
+
+
+def party_activity(party, workspace: Workspace) -> dict:
+    """Confirmed-invoice activity for one party, for the party detail page.
+
+    {"invoices": latest 10 (invoice_date DESC), "payment_summary": totals over ALL the
+    party's confirmed invoices}. Status comes from status_annotations() via
+    annotate_status; amounts are decimal strings. Scoped to the workspace.
+    """
+    confirmed = Invoice.objects.filter(
+        workspace=workspace, party=party, review_status=Invoice.ReviewStatus.CONFIRMED
+    )
+    annotated = annotate_status(confirmed, workspace)
+
+    recent = annotated.order_by(
+        F("invoice_date").desc(nulls_last=True), "-created_at", "id"
+    ).values(
+        "id",
+        "invoice_number",
+        "invoice_date",
+        "due_date",
+        "total_paise",
+        "direction",
+        "payment_status",
+        "timing_status",
+        "display_badge",
+    )[:PARTY_RECENT_INVOICES]
+
+    totals = annotated.aggregate(
+        invoice_count=Count("id"),
+        total_outstanding=Coalesce(Sum("outstanding_paise"), 0),
+    )
+    payments = Payment.objects.filter(workspace=workspace, invoice__in=confirmed).aggregate(
+        payment_count=Count("id"), total_paid=Coalesce(Sum("amount_paise"), 0)
+    )
+    return {
+        "invoices": [
+            {
+                "id": str(row["id"]),
+                "invoice_number": row["invoice_number"],
+                "invoice_date": row["invoice_date"].isoformat() if row["invoice_date"] else None,
+                "due_date": row["due_date"].isoformat() if row["due_date"] else None,
+                "total": paise_to_str(row["total_paise"]),
+                "direction": row["direction"],
+                "payment_status": row["payment_status"],
+                "timing_status": row["timing_status"],
+                "display_badge": row["display_badge"],
+            }
+            for row in recent
+        ],
+        "payment_summary": {
+            "total_paid": paise_to_str(int(payments["total_paid"])),
+            "total_outstanding": paise_to_str(int(totals["total_outstanding"])),
+            "invoice_count": totals["invoice_count"],
+            "payment_count": payments["payment_count"],
+        },
+    }
+
+
+# --- deadline alerts ---------------------------------------------------------------
+
+ALERT_LIMIT = 20
+
+
+def deadline_alerts(workspace: Workspace) -> list[dict]:
+    """Confirmed, non-archived invoices that are overdue or due soon, most urgent first.
+
+    Classification comes from status_annotations(); a paid invoice has no timing status,
+    so it never appears here. Day counts are against the workspace's "today".
+    """
+    today = workspace_today(workspace)
+    rows = (
+        annotate_status(
+            Invoice.objects.filter(
+                workspace=workspace,
+                review_status=Invoice.ReviewStatus.CONFIRMED,
+                is_archived=False,
+            ).select_related("party"),
+            workspace,
+        )
+        .filter(timing_status__in=["overdue", "due_soon"])
+        .order_by("due_date", "created_at", "id")[:ALERT_LIMIT]
+    )
+    alerts = []
+    for inv in rows:
+        overdue = inv.timing_status == "overdue"
+        days = days_between(today, inv.due_date)
+        alerts.append(
+            {
+                "id": str(inv.id),
+                "invoice_number": inv.invoice_number,
+                "party": (
+                    {"id": str(inv.party_id), "display_name": inv.party.display_name}
+                    if inv.party_id
+                    else None
+                ),
+                "direction": inv.direction,
+                "due_date": inv.due_date.isoformat(),
+                "total": paise_to_str(inv.total_paise),
+                "outstanding": paise_to_str(inv.outstanding_paise),
+                "payment_status": inv.payment_status,
+                "timing_status": inv.timing_status,
+                "days_overdue": -days if overdue else None,
+                "days_until_due": None if overdue else days,
+            }
+        )
+    return alerts

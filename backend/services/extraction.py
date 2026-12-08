@@ -1,15 +1,28 @@
 """AI extraction behind a swappable interface (ARCHITECTURE.md section 9).
 
-Phase 0 ships only the stub; GeminiExtractionService arrives in Phase 4.
+GeminiExtractionService sends the raw document bytes (PDF or image) to Gemini and
+parses a fixed JSON schema back. Any failure returns status 'failed' so the user
+always falls back to manual entry; extraction never blocks them.
 """
 
 from __future__ import annotations
 
+import json
+import logging
+import re
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 from django.conf import settings
 from django.utils.module_loading import import_string
+from google import genai
+from google.genai import types
+from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 Confidence = Literal["high", "medium", "low"]
 ExtractionStatus = Literal["success", "partial", "failed"]
@@ -52,15 +65,198 @@ class ExtractionResult:
 
 
 class ExtractionService:
+    #: Recorded on ExtractionRecord.model_used.
+    model_name: str = "unknown"
+
     def extract(self, file_path: str, mime_type: str) -> ExtractionResult:
         raise NotImplementedError
 
 
 class StubExtractionService(ExtractionService):
-    """Placeholder until Phase 4: always fails, which exercises the manual-entry fallback."""
+    """Always fails, which exercises the manual-entry fallback (tests, or no API key)."""
+
+    model_name = "stub"
 
     def extract(self, file_path: str, mime_type: str) -> ExtractionResult:
         return ExtractionResult.failed()
+
+
+# --- Gemini --------------------------------------------------------------------------
+
+EXTRACTION_PROMPT = """
+Extract invoice data from this document. Return ONLY valid JSON — no markdown, no code fences, no explanation.
+
+Use this exact schema:
+{
+  "party_name": {"value": "string or null", "confidence": "high|medium|low"},
+  "party_gstin": {"value": "string or null", "confidence": "high|medium|low"},
+  "party_address": {"value": "string or null", "confidence": "high|medium|low"},
+  "invoice_number": {"value": "string or null", "confidence": "high|medium|low"},
+  "invoice_date": {"value": "YYYY-MM-DD or null", "confidence": "high|medium|low"},
+  "due_date": {"value": "YYYY-MM-DD or null", "confidence": "high|medium|low"},
+  "subtotal": {"value": "decimal string or null", "confidence": "high|medium|low"},
+  "discount": {"value": "decimal string or null", "confidence": "high|medium|low"},
+  "tax_amount": {"value": "decimal string or null", "confidence": "high|medium|low"},
+  "total": {"value": "decimal string or null", "confidence": "high|medium|low"},
+  "currency": {"value": "3-letter ISO code or null", "confidence": "high|medium|low"}
+}
+
+Rules:
+- Set value to null for any field not found or not readable in the document
+- Never guess or fabricate values
+- For dates, use YYYY-MM-DD format only; set null if date is unreadable or ambiguous
+- For amounts, return decimal strings (e.g. "1234.50"); set null if unreadable
+- For currency, return ISO 4217 code (e.g. "INR", "USD")
+"""  # noqa: E501 — sent verbatim
+
+
+class _SchemaField(BaseModel):
+    value: str | None
+    confidence: Literal["high", "medium", "low"]
+
+
+class _SchemaInvoice(BaseModel):
+    """response_schema mirroring EXTRACTION_FIELDS, so Gemini returns strict JSON."""
+
+    party_name: _SchemaField
+    party_gstin: _SchemaField
+    party_address: _SchemaField
+    invoice_number: _SchemaField
+    invoice_date: _SchemaField
+    due_date: _SchemaField
+    subtotal: _SchemaField
+    discount: _SchemaField
+    tax_amount: _SchemaField
+    total: _SchemaField
+    currency: _SchemaField
+
+
+_FENCE_RE = re.compile(r"^\s*```(?:json|JSON)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL)
+_NULL_STRINGS = {"", "null", "none", "n/a"}
+_CONFIDENCES = {"high", "medium", "low"}
+
+
+def strip_code_fences(text: str) -> str:
+    """Remove a ```json ... ``` (or bare ```) wrapper if the model added one anyway."""
+    match = _FENCE_RE.match(text)
+    return match.group(1) if match else text.strip()
+
+
+def _clean_value(value) -> str | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    return None if value.lower() in _NULL_STRINGS else value
+
+
+def parse_extraction(parsed: object, raw_response: dict | None = None) -> ExtractionResult:
+    """Turn the model's JSON into an ExtractionResult.
+
+    status: 'success' when every field has a value, 'partial' when some do,
+    'failed' when none do (or the JSON isn't the expected object).
+    """
+    if not isinstance(parsed, dict):
+        return ExtractionResult(status="failed", fields={}, raw_response=raw_response)
+    fields: dict[str, FieldValue] = {}
+    for name in EXTRACTION_FIELDS:
+        entry = parsed.get(name)
+        value = _clean_value(entry.get("value")) if isinstance(entry, dict) else None
+        confidence = entry.get("confidence") if isinstance(entry, dict) else None
+        if confidence not in _CONFIDENCES:
+            confidence = "low"
+        fields[name] = FieldValue(value=value, confidence=confidence)
+    found = sum(1 for f in fields.values() if f.value is not None)
+    if found == 0:
+        status: ExtractionStatus = "failed"
+    elif found == len(EXTRACTION_FIELDS):
+        status = "success"
+    else:
+        status = "partial"
+    return ExtractionResult(status=status, fields=fields, raw_response=raw_response)
+
+
+_AUDIT_EXCLUDE = {"sdk_http_response", "automatic_function_calling_history"}
+
+
+def _audit_copy(response) -> dict:
+    """A JSON-safe copy of the API response for ExtractionRecord.raw_response.
+
+    Excluded: HTTP response headers, and the function-calling history, which echoes the
+    request back (the whole document as base64). The API key is never in a response.
+    """
+    dump = getattr(response, "model_dump", None)
+    raw = None
+    if callable(dump):
+        try:
+            raw = dump(mode="json", exclude_none=True, exclude=_AUDIT_EXCLUDE)
+        except Exception:  # noqa: BLE001 — audit copy is best effort
+            raw = None
+    if not isinstance(raw, dict):
+        raw = {"text": getattr(response, "text", None)}
+    return json.loads(json.dumps(raw, default=str))
+
+
+class GeminiExtractionService(ExtractionService):
+    """Google Gemini via the google-genai SDK (model and key from settings)."""
+
+    def __init__(self) -> None:
+        self.model_name = settings.GEMINI_MODEL
+        self.api_key = settings.GEMINI_API_KEY
+        self.timeout_seconds = settings.EXTRACTION_TIMEOUT_SECONDS
+
+    def extract(self, file_path: str, mime_type: str) -> ExtractionResult:
+        if not self.api_key:
+            logger.warning("GEMINI_API_KEY is not set; skipping extraction.")
+            return ExtractionResult(status="failed", fields={}, raw_response=None)
+        try:
+            data = Path(file_path).read_bytes()
+            response = self._generate_with_timeout(data, mime_type)
+            text = response.text or ""
+            parsed = json.loads(strip_code_fences(text))
+            return parse_extraction(parsed, raw_response=_audit_copy(response))
+        except Exception as exc:  # noqa: BLE001 — extraction must never break the upload flow
+            # Log the failure type only: never document contents or the API key.
+            logger.warning("Gemini extraction failed: %s", type(exc).__name__)
+            return ExtractionResult(status="failed", fields={}, raw_response=None)
+
+    def _generate_with_timeout(self, data: bytes, mime_type: str):
+        """Call Gemini with a hard wall-clock deadline.
+
+        The SDK's HttpOptions timeout bounds each HTTP request; the thread deadline
+        also bounds retries. (A signal-based alarm isn't usable: SIGALRM doesn't exist on
+        Windows and signals only work in the main thread, not in request threads.)
+        """
+        executor = ThreadPoolExecutor(max_workers=1)
+        future = executor.submit(self._generate, data, mime_type)
+        try:
+            return future.result(timeout=self.timeout_seconds)
+        except FutureTimeout as exc:
+            raise TimeoutError(f"Extraction exceeded {self.timeout_seconds}s") from exc
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+
+    def _generate(self, data: bytes, mime_type: str):
+        client = genai.Client(
+            api_key=self.api_key,
+            http_options=types.HttpOptions(timeout=self.timeout_seconds * 1000),
+        )
+        # Part.from_bytes sends the bytes as base64 inline_data with their MIME type,
+        # which covers text PDFs, scanned PDFs and images alike.
+        return client.models.generate_content(
+            model=self.model_name,
+            contents=[types.Part.from_bytes(data=data, mime_type=mime_type), EXTRACTION_PROMPT],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=_SchemaInvoice,
+                temperature=0,
+                # No tools are used; this also keeps the request out of the response.
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            ),
+        )
 
 
 def get_extraction_service() -> ExtractionService:

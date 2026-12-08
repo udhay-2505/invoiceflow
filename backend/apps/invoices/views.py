@@ -1,30 +1,19 @@
 """Invoice endpoints. Every queryset is scoped by WorkspaceScopeMixin."""
 
-from uuid import UUID
-
-from django.db.models import F, Q
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.extraction import services as extraction_services
 from apps.invoices import services
+from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
 from apps.invoices.serializers import InvoiceSerializer, InvoiceUpdateSerializer
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
-
-# ?sort= values (prefix "-" for descending) -> model field.
-SORT_FIELDS = {
-    "invoice_date": "invoice_date",
-    "due_date": "due_date",
-    "total_paise": "total_paise",
-    "total": "total_paise",
-    "invoice_number": "invoice_number",
-}
-DEFAULT_SORT = "-invoice_date"
 
 
 class InvoiceViewSet(
@@ -36,11 +25,18 @@ class InvoiceViewSet(
     viewsets.GenericViewSet,
 ):
     """
-    GET    /api/invoices/               confirmed only; ?direction=&party_id=&search=&sort=&page=
-    GET    /api/invoices/{id}/          pending_review or confirmed
+    GET    /api/invoices/               confirmed, not archived (?archived=true: archived only);
+                                        filters: see apps/invoices/filters.py; &page=&page_size=
+    GET    /api/invoices/alerts/        overdue + due soon (confirmed, active), most urgent first
+    GET    /api/invoices/{id}/          pending_review, confirmed or archived
     PUT    /api/invoices/{id}/          review/edit fields (never review_status)
     POST   /api/invoices/{id}/confirm/  pending_review -> confirmed (+ duplicate warning)
-    DELETE /api/invoices/{id}/          pending_review only; removes its documents too
+    POST   /api/invoices/{id}/extract/  run AI extraction and pre-fill (pending_review only)
+    GET    /api/invoices/{id}/extraction/  the saved extraction (404 if none yet)
+    POST   /api/invoices/{id}/archive/    confirmed -> archived
+    POST   /api/invoices/{id}/unarchive/  archived -> active
+    DELETE /api/invoices/{id}/          pending, or confirmed/archived without payments;
+                                        removes its documents too (409 if it has payments)
 
     There is no create: invoices only come from POST /api/documents/upload/.
     """
@@ -54,34 +50,8 @@ class InvoiceViewSet(
         qs = super().get_queryset()
         if self.action != "list":
             return qs
-        # Pending-review invoices never appear in lists.
-        qs = qs.filter(review_status=Invoice.ReviewStatus.CONFIRMED)
-        qs = services.annotate_status(qs, self.get_workspace())
-        params = self.request.query_params
-
-        direction = params.get("direction")
-        if direction:
-            if direction not in Invoice.Direction.values:
-                raise ValidationError({"direction": ["Must be incoming or outgoing."]})
-            qs = qs.filter(direction=direction)
-
-        party_id = params.get("party_id")
-        if party_id:
-            try:
-                qs = qs.filter(party_id=UUID(party_id))
-            except ValueError as exc:
-                raise ValidationError({"party_id": ["Must be a valid id."]}) from exc
-
-        search = params.get("search", "").strip()
-        if search:
-            qs = qs.filter(Q(invoice_number__icontains=search) | Q(description__icontains=search))
-
-        sort = params.get("sort", DEFAULT_SORT)
-        field = SORT_FIELDS.get(sort.removeprefix("-"))
-        if field is None:
-            raise ValidationError({"sort": [f"Must be one of {', '.join(SORT_FIELDS)}."]})
-        order = F(field).desc(nulls_last=True) if sort.startswith("-") else F(field).asc()
-        return qs.order_by(order, "-created_at", "id")
+        # All list filters live in apps/invoices/filters.py (shared with the CSV export).
+        return filter_invoices(qs, self.request.query_params, self.get_workspace())
 
     def update(self, request: Request, *args, **kwargs) -> Response:
         """Partial semantics: fields left out of the body keep their current values."""
@@ -92,6 +62,10 @@ class InvoiceViewSet(
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(self._detail(invoice.pk))
+
+    @action(detail=False, methods=["get"])
+    def alerts(self, request: Request) -> Response:
+        return Response(services.deadline_alerts(self.get_workspace()))
 
     @action(detail=True, methods=["post"])
     def confirm(self, request: Request, pk=None) -> Response:
@@ -105,10 +79,44 @@ class InvoiceViewSet(
         data["duplicate_invoice_ids"] = [str(i) for i in duplicates]
         return Response(data)
 
+    @action(detail=True, methods=["post"])
+    def extract(self, request: Request, pk=None) -> Response:
+        invoice = self.get_object()  # scoped: 404 for other workspaces
+        outcome = extraction_services.run_extraction(invoice, self.get_workspace())
+        return Response(
+            {
+                "extraction": extraction_services.extraction_payload(outcome),
+                "invoice": self._detail(outcome.invoice.pk),
+            }
+        )
+
+    @action(detail=True, methods=["get"])
+    def extraction(self, request: Request, pk=None) -> Response:
+        invoice = self.get_object()
+        outcome = extraction_services.stored_extraction(invoice, self.get_workspace())
+        if outcome is None:
+            raise NotFound("This invoice hasn't been extracted yet.")
+        return Response(
+            {
+                "extraction": extraction_services.extraction_payload(outcome),
+                "invoice": self._detail(invoice.pk),
+            }
+        )
+
+    @action(detail=True, methods=["post"])
+    def archive(self, request: Request, pk=None) -> Response:
+        invoice = services.archive_invoice(self.get_object(), self.get_workspace())
+        return Response(self._detail(invoice.pk))
+
+    @action(detail=True, methods=["post"])
+    def unarchive(self, request: Request, pk=None) -> Response:
+        invoice = services.unarchive_invoice(self.get_object(), self.get_workspace())
+        return Response(self._detail(invoice.pk))
+
     def destroy(self, request: Request, *args, **kwargs) -> Response:
         invoice = self.get_object()
         invoice_id = str(invoice.pk)  # Django clears pk on delete
-        deleted_documents = services.delete_pending_invoice(invoice)
+        deleted_documents = services.delete_invoice(invoice, self.get_workspace())
         return Response({"id": invoice_id, "deleted_documents": deleted_documents})
 
     def _detail(self, pk) -> dict:

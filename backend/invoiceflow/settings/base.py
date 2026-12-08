@@ -34,6 +34,10 @@ INSTALLED_APPS = [
     "apps.parties",
     "apps.invoices",
     "apps.documents",
+    "apps.extraction",
+    "apps.payments",
+    "apps.dashboard",
+    "apps.export",
 ]
 
 MIDDLEWARE = [
@@ -93,7 +97,7 @@ MAX_UPLOAD_SIZE_BYTES = env("MAX_UPLOAD_SIZE_BYTES")
 STORAGE_BACKEND = "services.storage.LocalStorageBackend"
 
 # AI extraction
-EXTRACTION_SERVICE = "services.extraction.StubExtractionService"
+EXTRACTION_SERVICE = "services.extraction.GeminiExtractionService"
 EXTRACTION_TIMEOUT_SECONDS = env("EXTRACTION_TIMEOUT_SECONDS")
 GEMINI_API_KEY = env("GEMINI_API_KEY")
 GEMINI_MODEL = env("GEMINI_MODEL")

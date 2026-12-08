@@ -115,9 +115,11 @@ def status_annotations(today: date, due_soon_cutoff: date) -> dict:
     """ORM annotations computing the same status in SQL, for lists, dashboard and exports.
 
     The queryset must already expose `total_paise`, `due_date` and an
-    `amount_paid_paise` annotation coalesced to 0, e.g.:
+    `amount_paid_paise` annotation coalesced to 0. Use the pre-aggregated subquery from
+    DATABASE_SCHEMA.md (a per-invoice SUM in a subquery, never a join that multiplies
+    invoice rows), as apps.payments.services.paid_total_subquery() does:
 
-        qs.annotate(amount_paid_paise=Coalesce(Sum("payments__amount_paise"), 0))
+        qs.annotate(amount_paid_paise=paid_total_subquery())
           .annotate(**status_annotations(today, cutoff))
 
     Pass `today` and `due_soon_cutoff` already computed in the workspace timezone.

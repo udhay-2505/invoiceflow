@@ -1,5 +1,19 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useLogout, useMe } from '../../hooks/useAuth'
+import { useInvoices } from '../../hooks/useInvoices'
+
+/** Count of overdue, confirmed, non-archived invoices. Shares the invoice-list cache key,
+ *  so any list invalidation (payments, confirm, archive…) refreshes it too. */
+function OverdueBadge() {
+  const { data } = useInvoices({ timing_status: 'overdue', page_size: 1 })
+  const count = data?.meta.total ?? 0
+  if (count === 0) return null
+  return (
+    <span className="nav-badge" aria-label={`${count} overdue`} title={`${count} overdue`}>
+      {count > 99 ? '99+' : count}
+    </span>
+  )
+}
 
 /** Shell for every logged-in page: top navigation plus the routed page. */
 export function AppLayout() {
@@ -21,7 +35,10 @@ export function AppLayout() {
         <span className="brand">{user?.workspace.name ?? 'InvoiceFlow'}</span>
         <nav className="app-nav">
           <NavLink to="/dashboard">Dashboard</NavLink>
-          <NavLink to="/invoices">Invoices</NavLink>
+          <NavLink to="/invoices">
+            Invoices
+            <OverdueBadge />
+          </NavLink>
           <NavLink to="/parties">Parties</NavLink>
           <NavLink to="/settings/custom-fields">Settings</NavLink>
         </nav>

@@ -20,6 +20,14 @@ def _fast_password_hashing(settings):
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
+@pytest.fixture(autouse=True)
+def _no_real_ai_calls(settings):
+    """Tests never reach Gemini: the stub service is the default and the key is blanked.
+    Tests of GeminiExtractionService mock the SDK client explicitly."""
+    settings.EXTRACTION_SERVICE = "services.extraction.StubExtractionService"
+    settings.GEMINI_API_KEY = ""
+
+
 @pytest.fixture
 def api_client() -> APIClient:
     return APIClient()

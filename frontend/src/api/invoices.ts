@@ -1,7 +1,9 @@
+import axios from 'axios'
 import type {
   ApiPage,
   ApiSuccess,
   ConfirmedInvoice,
+  ExtractionResponse,
   Invoice,
   InvoiceDirection,
   UploadResult,
@@ -9,7 +11,14 @@ import type {
 import { api } from './client'
 
 export interface InvoiceListParams {
+  /** true: archived invoices only; default: active (non-archived) only. */
+  archived?: boolean
   direction?: InvoiceDirection
+  payment_status?: 'unpaid' | 'partially_paid' | 'paid'
+  timing_status?: 'overdue' | 'due_soon' | 'not_due' | 'no_due_date'
+  /** invoice_date range, inclusive, YYYY-MM-DD */
+  date_from?: string
+  date_to?: string
   party_id?: string
   search?: string
   sort?: string
@@ -52,7 +61,17 @@ export async function confirmInvoice(id: string): Promise<ConfirmedInvoice> {
   return data.data
 }
 
-/** Only pending-review invoices can be deleted (the server returns 409 otherwise). */
+export async function archiveInvoice(id: string): Promise<Invoice> {
+  const { data } = await api.post<ApiSuccess<Invoice>>(`/invoices/${id}/archive/`)
+  return data.data
+}
+
+export async function unarchiveInvoice(id: string): Promise<Invoice> {
+  const { data } = await api.post<ApiSuccess<Invoice>>(`/invoices/${id}/unarchive/`)
+  return data.data
+}
+
+/** Pending invoices, and confirmed/archived ones without payments (409 otherwise). */
 export async function deleteInvoice(id: string): Promise<void> {
   await api.delete(`/invoices/${id}/`)
 }
@@ -71,4 +90,21 @@ export async function uploadDocument(
     },
   })
   return data.data
+}
+
+/** Run AI extraction and pre-fill the invoice (pending review only). */
+export async function extractInvoice(id: string): Promise<ExtractionResponse> {
+  const { data } = await api.post<ApiSuccess<ExtractionResponse>>(`/invoices/${id}/extract/`)
+  return data.data
+}
+
+/** The saved extraction, or null if this invoice hasn't been extracted yet. */
+export async function getExtraction(id: string): Promise<ExtractionResponse | null> {
+  try {
+    const { data } = await api.get<ApiSuccess<ExtractionResponse>>(`/invoices/${id}/extraction/`)
+    return data.data
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) return null
+    throw error
+  }
 }

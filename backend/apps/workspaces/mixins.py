@@ -32,3 +32,18 @@ class WorkspaceContextMixin:
 
     def get_serializer_context(self):
         return {**super().get_serializer_context(), "workspace": self.get_workspace()}
+
+
+def get_in_workspace_or_403(queryset, pk, workspace: Workspace):
+    """Fetch `pk` from `queryset` within the caller's workspace.
+
+    Raises WorkspaceScopeError (403) when the object exists in another workspace, and the
+    model's DoesNotExist (404) when it doesn't exist at all. For endpoints whose spec asks
+    for 403 on a workspace mismatch rather than 404.
+    """
+    obj = queryset.filter(pk=pk, workspace=workspace).first()
+    if obj is not None:
+        return obj
+    if queryset.model.objects.filter(pk=pk).exists():
+        raise WorkspaceScopeError()
+    raise queryset.model.DoesNotExist()

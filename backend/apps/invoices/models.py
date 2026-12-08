@@ -43,6 +43,8 @@ class Invoice(models.Model):
         max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.PENDING_REVIEW
     )
     is_duplicate_flag = models.BooleanField(default=False)
+    # Hidden from the main list but kept as a financial record. Confirmed invoices only.
+    is_archived = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="invoices_created"
     )
@@ -56,6 +58,7 @@ class Invoice(models.Model):
             models.Index(fields=["workspace", "party"]),
             models.Index(fields=["workspace", "due_date"]),
             models.Index(fields=["workspace", "review_status"]),
+            models.Index(fields=["workspace", "is_archived"]),
             models.Index(
                 fields=["workspace", "invoice_number"],
                 condition=Q(invoice_number__isnull=False),

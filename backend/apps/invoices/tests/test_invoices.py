@@ -454,10 +454,16 @@ class TestDelete:
         assert not Document.objects.exists()
         assert stored_files(upload_dir) == []
 
-    def test_confirmed_invoice_cannot_be_deleted(
+    def test_confirmed_invoice_with_payments_cannot_be_deleted(
         self, auth_client, make_confirmed_invoice, upload_dir
     ):
+        # Lifecycle rule: confirmed invoices are deletable only while they have no payments.
         invoice = make_confirmed_invoice()
+        auth_client.post(
+            f"/api/invoices/{invoice['id']}/payments/",
+            {"amount": "10.00", "payment_date": "2026-12-01", "method": "cash"},
+            format="json",
+        )
         response = auth_client.delete(detail(invoice["id"]))
         assert response.status_code == 409
         assert Invoice.objects.filter(pk=invoice["id"]).exists()

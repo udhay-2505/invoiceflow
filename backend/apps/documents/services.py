@@ -99,6 +99,26 @@ def upload_invoice_document(
     return UploadResult(document=document, invoice=invoice)
 
 
+def upload_payment_document(*, file: UploadedFile, payment, user) -> Document:
+    """Store a receipt / proof of payment, linked through documents.payment_id."""
+    mime_type = validate_upload(file)
+    storage = get_storage_backend()
+    storage_key = storage.save(file, file.name, mime_type, workspace_id=str(payment.workspace_id))
+    try:
+        return Document.objects.create(
+            workspace_id=payment.workspace_id,
+            payment=payment,
+            original_filename=clean_filename(file.name),
+            storage_key=storage_key,
+            mime_type=mime_type,
+            size_bytes=file.size,
+            uploaded_by=user,
+        )
+    except Exception:
+        storage.delete(storage_key)
+        raise
+
+
 def delete_document(document: Document) -> None:
     """Delete a document that isn't part of a confirmed invoice (rows, then file)."""
     if document.invoice_id is not None and document.invoice.is_confirmed:

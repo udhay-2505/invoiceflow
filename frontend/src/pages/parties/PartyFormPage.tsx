@@ -7,7 +7,7 @@ import {
   type RegisterOptions,
   type UseFormRegister,
 } from 'react-hook-form'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { PartyInput } from '../../api/parties'
 import { errorMessage } from '../../api/client'
 import { useCustomFields } from '../../hooks/useCustomFields'
@@ -141,6 +141,7 @@ function CustomFieldInput({
 
 export default function PartyFormPage() {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
   const isEdit = !!id
   const navigate = useNavigate()
   const partyQuery = useParty(id)
@@ -159,7 +160,17 @@ export default function PartyFormPage() {
     control,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
-    defaultValues: toFormValues(),
+    // New parties can be pre-filled from the URL (e.g. from an invoice's extracted details).
+    defaultValues: {
+      ...toFormValues(),
+      ...(id
+        ? {}
+        : {
+            display_name: (searchParams.get('display_name') ?? '').slice(0, 255),
+            gstin: (searchParams.get('gstin') ?? '').slice(0, 15),
+            billing_address: (searchParams.get('billing_address') ?? '').slice(0, 1000),
+          }),
+    },
     mode: 'onBlur', // validate a field when the user leaves it…
     reValidateMode: 'onChange', // …then live as they correct it
     shouldFocusError: true,

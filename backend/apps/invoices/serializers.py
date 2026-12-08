@@ -16,12 +16,9 @@ from apps.invoices import services
 from apps.invoices.models import Invoice
 from apps.parties.models import Party
 from invoiceflow.utils.exceptions import WorkspaceScopeError
-from utils.money import from_paise, to_paise
+from invoiceflow.utils.fields import AmountField, paise_to_str
 
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
-# Plain decimal only: no exponents ("1e5"), underscores or bare ".5".
-DECIMAL_RE = re.compile(r"^-?\d+(\.\d+)?$")
-AMOUNT_MAX_INTEGER_DIGITS = 13
 # (API field name, model field name)
 AMOUNT_FIELDS = [
     ("subtotal", "subtotal_paise"),
@@ -29,10 +26,6 @@ AMOUNT_FIELDS = [
     ("tax_amount", "tax_amount_paise"),
     ("total", "total_paise"),
 ]
-
-
-def paise_to_str(paise: int | None) -> str | None:
-    return None if paise is None else str(from_paise(paise))
 
 
 class DocumentSummarySerializer(serializers.ModelSerializer):
@@ -64,6 +57,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "description",
             "review_status",
             "is_duplicate_flag",
+            "is_archived",
             "party",
             "documents",
             "created_at",
@@ -117,46 +111,6 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "days_until_due": status.days_until_due,
             "days_overdue": status.days_overdue,
         }
-
-
-class AmountField(serializers.Field):
-    """Decimal string in rupees -> integer paise (round half up). Blank/null -> None.
-
-    A plain Field (not CharField) so string validators never run on the converted int.
-    """
-
-    MAX_INPUT_LENGTH = 30
-
-    def __init__(self, *, positive: bool = False, **kwargs):
-        self.positive = positive
-        kwargs.setdefault("required", False)
-        kwargs.setdefault("allow_null", True)
-        super().__init__(**kwargs)
-
-    def to_representation(self, value):
-        return paise_to_str(value)
-
-    def to_internal_value(self, data) -> int | None:
-        if isinstance(data, bool) or not isinstance(data, str | int):
-            raise serializers.ValidationError("Enter the amount as a decimal string, e.g. 1234.50.")
-        text = str(data).replace(",", "").strip()
-        if text == "":
-            return None
-        if len(text) > self.MAX_INPUT_LENGTH:
-            raise serializers.ValidationError("This amount is too long.")
-        if not DECIMAL_RE.match(text):
-            raise serializers.ValidationError("Enter a valid amount, e.g. 1234.50.")
-        try:
-            paise = to_paise(text)
-        except ValueError as exc:
-            raise serializers.ValidationError("Enter a valid amount, e.g. 1234.50.") from exc
-        if paise < 0:
-            raise serializers.ValidationError("Amount can't be negative.")
-        if self.positive and paise == 0:
-            raise serializers.ValidationError("Amount must be greater than zero.")
-        if abs(paise) >= 10 ** (AMOUNT_MAX_INTEGER_DIGITS + 2):
-            raise serializers.ValidationError("This amount is too large.")
-        return paise
 
 
 class InvoiceUpdateSerializer(serializers.Serializer):

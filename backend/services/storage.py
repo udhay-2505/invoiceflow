@@ -34,6 +34,11 @@ class StorageBackend:
     def delete(self, storage_key: str) -> None:
         raise NotImplementedError
 
+    def local_path(self, storage_key: str) -> Path:
+        """A filesystem path to the file, for services that need one (e.g. extraction).
+        Remote backends would download to a temp file here."""
+        raise NotImplementedError
+
 
 class LocalStorageBackend(StorageBackend):
     """Saves to UPLOAD_DIR/{workspace_id}/{uuid}.ext. Never served statically."""
@@ -58,6 +63,9 @@ class LocalStorageBackend(StorageBackend):
 
     def delete(self, storage_key: str) -> None:
         self._path(storage_key).unlink(missing_ok=True)
+
+    def local_path(self, storage_key: str) -> Path:
+        return self._path(storage_key)
 
     def _path(self, storage_key: str) -> Path:
         path = (self.base_dir / storage_key).resolve()

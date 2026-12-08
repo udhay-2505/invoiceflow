@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { InvoiceInput } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
-import { useInvoice, useUpdateInvoice } from '../../hooks/useInvoices'
+import { useInvoice, useSetInvoiceArchived, useUpdateInvoice } from '../../hooks/useInvoices'
 import { formatDate } from '../../utils/dates'
 import { DirectionBadge, DocumentViewer, PaymentStatusBadge, TimingStatusBadge } from './components'
 import { DIRECTION_LABELS, dueHint, formatAmount } from './format'
 import { InvoiceForm } from './InvoiceForm'
+import { InvoiceLifecycleActions } from './InvoiceLifecycleActions'
+import { PaymentsSection } from './PaymentsSection'
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
   const empty = value === null || value === undefined || value === '' || value === '—'
@@ -20,6 +22,8 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 
 export default function InvoiceDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
+  const unarchive = useSetInvoiceArchived()
   const { data: invoice, isPending, isError, error } = useInvoice(id)
   const update = useUpdateInvoice(id!)
   const [editing, setEditing] = useState(false)
@@ -65,13 +69,38 @@ export default function InvoiceDetailPage() {
             </Link>
           ) : (
             !editing && (
-              <button type="button" className="btn-primary" onClick={() => setEditing(true)}>
-                Edit
-              </button>
+              <>
+                <button type="button" className="btn-primary" onClick={() => setEditing(true)}>
+                  Edit
+                </button>
+                <InvoiceLifecycleActions
+                  invoice={invoice}
+                  variant="buttons"
+                  onDeleted={() => navigate('/invoices', { replace: true })}
+                />
+              </>
             )
           )}
         </div>
       </div>
+
+      {invoice.is_archived && (
+        <div className="archived-banner" role="status">
+          <span>
+            <strong>Archived.</strong> This invoice is hidden from the main list and its payments
+            are read-only.
+          </span>
+          <button
+            type="button"
+            className="btn-secondary btn-small"
+            onClick={() => unarchive.mutate({ id: invoice.id, archived: false })}
+            disabled={unarchive.isPending}
+          >
+            Unarchive
+          </button>
+          {unarchive.error && <span className="field-error">{errorMessage(unarchive.error)}</span>}
+        </div>
+      )}
 
       {invoice.is_duplicate_flag && (
         <div className="warning-banner" role="status">
@@ -133,10 +162,7 @@ export default function InvoiceDetailPage() {
             <DocumentViewer documents={invoice.documents} />
           </section>
 
-          <section className="card card-wide">
-            <h2>Payments</h2>
-            <p className="muted">Payments — coming in Phase 5.</p>
-          </section>
+          {!pending && <PaymentsSection invoice={invoice} readOnly={invoice.is_archived} />}
         </div>
       )}
     </>
