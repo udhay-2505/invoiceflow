@@ -93,7 +93,7 @@ function ErrorText({ error }: { error?: FieldError }) {
 }
 
 /** Searchable party select: type to search, then pick from the matches. */
-function PartyPicker({
+export function PartyPicker({
   value,
   onChange,
   onBlur,
@@ -169,6 +169,7 @@ export function InvoiceForm({
   extraction,
   onAutosave,
   requireReady = false,
+  amountsLocked = false,
 }: {
   invoice: Invoice
   submitLabel: string
@@ -179,6 +180,8 @@ export function InvoiceForm({
   onAutosave?: (patch: Partial<InvoiceInput>) => Promise<void>
   /** Disable submit until party and total are filled in. */
   requireReady?: boolean
+  /** Invoice built from line items: amounts are computed, so show them read-only. */
+  amountsLocked?: boolean
 }) {
   const [formError, setFormError] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
@@ -311,6 +314,7 @@ export function InvoiceForm({
           placeholder="0.00"
           aria-invalid={!!errors[name]}
           aria-required={required}
+          readOnly={amountsLocked}
           {...field(name, {
             validate: (v) => {
               if (required && !v?.trim()) return 'Enter the invoice total.'
@@ -460,7 +464,9 @@ export function InvoiceForm({
         {amount('total', 'Total', true)}
       </div>
       <p className="muted small">
-        Amounts are stored as shown on the document; the total isn't recalculated.
+        {amountsLocked
+          ? 'Amounts come from the line items: edit them on the Line Items tab.'
+          : "Amounts are stored as shown on the document; the total isn't recalculated."}
       </p>
 
       <label className="field">

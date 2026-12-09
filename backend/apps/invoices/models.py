@@ -103,3 +103,58 @@ class Invoice(models.Model):
     @property
     def is_confirmed(self) -> bool:
         return self.review_status == self.ReviewStatus.CONFIRMED
+
+
+class InvoiceLineItem(models.Model):
+    """One line of a manually created invoice. Amounts are computed server-side
+    (apps/invoices/line_items.py); the invoice's totals are the sum of its lines."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="invoice_line_items"
+    )
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="line_items")
+    # Null for a free-text line, or if the catalog item is later removed.
+    item = models.ForeignKey(
+        "items.Item",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="invoice_lines",
+    )
+    position = models.PositiveIntegerField(default=0)  # display order within the invoice
+    description = models.CharField(max_length=500)
+    quantity = models.DecimalField(max_digits=10, decimal_places=3)
+    unit_price_paise = models.BigIntegerField()  # integer paise, never float
+    tax_rate_bps = models.IntegerField(default=0)  # basis points: 1800 = 18%
+    discount_bps = models.IntegerField(default=0)  # basis points: 1000 = 10%
+    # Computed server-side from the fields above; never taken from the client.
+    subtotal_paise = models.BigIntegerField(default=0)  # unit price x quantity
+    discount_paise = models.BigIntegerField(default=0)
+    tax_amount_paise = models.BigIntegerField(default=0)
+    line_total_paise = models.BigIntegerField(default=0)
+
+    class Meta:
+        db_table = "invoice_line_items"
+        ordering = ["position", "id"]
+        indexes = [models.Index(fields=["workspace", "invoice"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="invoice_line_items_quantity_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(unit_price_paise__gte=0),
+                name="invoice_line_items_unit_price_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(tax_rate_bps__gte=0) & Q(tax_rate_bps__lte=10000),
+                name="invoice_line_items_tax_rate_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(discount_bps__gte=0) & Q(discount_bps__lte=10000),
+                name="invoice_line_items_discount_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.description

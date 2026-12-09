@@ -1,3 +1,4 @@
+import type { InvoiceDirection } from '../types/api'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveInvoice,
@@ -11,6 +12,11 @@ import {
   updateInvoice,
   type InvoiceInput,
   type InvoiceListParams,
+  createManualInvoice,
+  getNextInvoiceNumber,
+  replaceLineItems,
+  type LineItemInput,
+  type ManualInvoiceInput,
 } from '../api/invoices'
 
 export const INVOICES_KEY = ['invoices'] as const
@@ -94,6 +100,41 @@ export function useSetInvoiceArchived() {
     onSuccess: (invoice) => {
       queryClient.setQueryData([...INVOICES_KEY, 'detail', invoice.id], invoice)
       queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'list'] })
+    },
+  })
+}
+
+/** Create a confirmed invoice from line items (Phase 9). */
+export function useCreateManualInvoice() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: ManualInvoiceInput) => createManualInvoice(input),
+    onSuccess: (invoice) => {
+      queryClient.setQueryData([...INVOICES_KEY, 'detail', invoice.id], invoice)
+      queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'list'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
+}
+
+/** Preview of the next auto-generated number for a direction (nothing is reserved). */
+export function useNextInvoiceNumber(direction: InvoiceDirection) {
+  return useQuery({
+    queryKey: [...INVOICES_KEY, 'next-number', direction],
+    queryFn: () => getNextInvoiceNumber(direction),
+    staleTime: 0,
+  })
+}
+
+export function useReplaceLineItems(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ lines, confirmed }: { lines: LineItemInput[]; confirmed?: boolean }) =>
+      replaceLineItems(id, lines, confirmed),
+    onSuccess: (invoice) => {
+      queryClient.setQueryData([...INVOICES_KEY, 'detail', id], invoice)
+      queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'list'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }

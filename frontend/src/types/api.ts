@@ -157,6 +157,8 @@ export interface Invoice {
   amount_paid: string | null
   outstanding: string | null
   overpaid: string | null
+  /** Detail only: lines of a manually created invoice (empty for uploaded ones). */
+  line_items?: InvoiceLineItem[]
   /** Detail only. */
   days_until_due?: number | null
   days_overdue?: number | null
@@ -329,4 +331,85 @@ export interface AuditLogPage {
   next: string | null
   previous: string | null
   results: AuditLogEntry[]
+}
+
+/** Catalog item. unit_price is a decimal string; GST is in basis points (1800 = 18%). */
+export interface Item {
+  id: string
+  name: string
+  description: string
+  unit_price: string
+  hsn_code: string
+  gst_rate_bps: number
+  /** Display only, e.g. "18.00". */
+  gst_rate_percent: string
+  unit: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** A stored invoice line. Amounts are computed by the server. */
+export interface InvoiceLineItem {
+  id: string
+  item_id: string | null
+  description: string
+  quantity: string
+  unit_price: string
+  tax_rate_bps: number
+  discount_bps: number
+  subtotal: string
+  discount: string
+  tax_amount: string
+  line_total: string
+}
+
+/** Derived on the server from what happened (never stored). */
+export type EstimateStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'converted'
+
+export interface EstimateListRow {
+  id: string
+  estimate_number: string
+  party: { id: string; display_name: string } | null
+  estimate_date: string
+  valid_until: string | null
+  currency: string
+  total: string
+  status: EstimateStatus
+  converted_invoice_id: string | null
+  created_at: string
+}
+
+export interface Estimate extends EstimateListRow {
+  subtotal: string
+  discount: string
+  tax_amount: string
+  notes: string
+  terms: string
+  sent_at: string | null
+  accepted_at: string | null
+  rejected_at: string | null
+  /** App path of the public portal page, once sent. */
+  share_url: string | null
+  converted_invoice: { id: string; invoice_number: string | null } | null
+  line_items: InvoiceLineItem[]
+  updated_at: string
+}
+
+/** What the public portal returns: no internal ids. */
+export interface PortalEstimate {
+  estimate_number: string
+  estimate_date: string
+  valid_until: string | null
+  status: EstimateStatus
+  currency: string
+  party_name: string | null
+  business: { name: string; legal_name: string; address: string; gstin: string; logo_url: string | null }
+  line_items: Omit<InvoiceLineItem, 'id' | 'item_id'>[]
+  subtotal: string
+  discount: string
+  tax_amount: string
+  total: string
+  notes: string
+  terms: string
 }

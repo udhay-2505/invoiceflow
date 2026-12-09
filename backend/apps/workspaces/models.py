@@ -15,6 +15,15 @@ class Workspace(models.Model):
     base_currency = models.CharField(max_length=3, default="INR")
     timezone = models.CharField(max_length=100, default="Asia/Kolkata")
     reminder_window_days = models.IntegerField(default=7)
+    # Invoice numbering (Phase 9): incoming invoices use invoice_prefix + next_invoice_number,
+    # outgoing bills use bill_prefix + next_bill_number. Advanced under a row lock.
+    invoice_prefix = models.CharField(max_length=10, default="INV-")
+    bill_prefix = models.CharField(max_length=10, default="BILL-")
+    next_invoice_number = models.PositiveIntegerField(default=1)
+    next_bill_number = models.PositiveIntegerField(default=1)
+    # Estimate numbering (Phase 10): est_prefix + next_estimate_number ("EST-0001").
+    est_prefix = models.CharField(max_length=10, default="EST-")
+    next_estimate_number = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

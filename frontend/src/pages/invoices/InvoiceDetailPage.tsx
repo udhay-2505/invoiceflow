@@ -10,6 +10,7 @@ import { DirectionBadge, DocumentViewer, PaymentStatusBadge, TimingStatusBadge }
 import { DIRECTION_LABELS, dueHint, formatAmount } from './format'
 import { InvoiceForm } from './InvoiceForm'
 import { InvoiceLifecycleActions } from './InvoiceLifecycleActions'
+import { LineItemsSection } from './LineItemsSection'
 import { PaymentsSection } from './PaymentsSection'
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
@@ -29,6 +30,7 @@ export default function InvoiceDetailPage() {
   const { data: invoice, isPending, isError, error } = useInvoice(id)
   const update = useUpdateInvoice(id!)
   const [editing, setEditing] = useState(false)
+  const [tab, setTab] = useState<'details' | 'lines'>('details')
   // A save whose new total is below the amount paid, waiting for the user to confirm.
   const [overpayment, setOverpayment] = useState<{
     input: InvoiceInput
@@ -40,6 +42,7 @@ export default function InvoiceDetailPage() {
   if (isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const pending = invoice.review_status === 'pending_review'
+  const hasLines = (invoice.line_items?.length ?? 0) > 0
   const hint = dueHint(invoice)
 
   const onSave = async (input: InvoiceInput) => {
@@ -187,9 +190,40 @@ export default function InvoiceDetailPage() {
           submitLabel="Save changes"
           onSubmit={onSave}
           onCancel={() => setEditing(false)}
+          amountsLocked={hasLines}
         />
       ) : (
-        <div className="detail-grid">
+        <>
+        {hasLines && (
+          <div className="page-tabs" role="tablist" aria-label="Invoice sections">
+            <button
+              type="button"
+              role="tab"
+              id="tab-details"
+              aria-selected={tab === 'details'}
+              aria-controls="panel-invoice"
+              onClick={() => setTab('details')}
+            >
+              Details
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-lines"
+              aria-selected={tab === 'lines'}
+              aria-controls="panel-invoice"
+              onClick={() => setTab('lines')}
+            >
+              Line Items ({invoice.line_items?.length})
+            </button>
+          </div>
+        )}
+        {hasLines && tab === 'lines' ? (
+          <div role="tabpanel" id="panel-invoice" aria-labelledby="tab-lines">
+            <LineItemsSection invoice={invoice} />
+          </div>
+        ) : (
+        <div className="detail-grid" {...(hasLines ? { role: 'tabpanel', id: 'panel-invoice', 'aria-labelledby': 'tab-details' } : {})}>
           <section className="card">
             <h2>Details</h2>
             <dl className="dl">
@@ -229,13 +263,18 @@ export default function InvoiceDetailPage() {
             </dl>
           </section>
 
-          <section className="card card-wide">
-            <h2>Document</h2>
-            <DocumentViewer documents={invoice.documents} />
-          </section>
+          {/* Manually created invoices have no source document. */}
+          {(invoice.documents.length > 0 || !hasLines) && (
+            <section className="card card-wide">
+              <h2>Document</h2>
+              <DocumentViewer documents={invoice.documents} />
+            </section>
+          )}
 
           {!pending && <PaymentsSection invoice={invoice} readOnly={invoice.is_archived} />}
         </div>
+        )}
+        </>
       )}
     </>
   )

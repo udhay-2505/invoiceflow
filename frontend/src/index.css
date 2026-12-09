@@ -1972,3 +1972,384 @@ th.num .th-sort {
   margin-top: -0.5rem;
   font-size: 0.8125rem;
 }
+
+/* --- Phase 9: tabs, items, manual invoices, line items --------------------------- */
+
+.page-tabs {
+  display: flex;
+  gap: 1.25rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.page-tabs button {
+  font: inherit;
+  padding: 0.5rem 0;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.page-tabs button[aria-selected='true'] {
+  opacity: 1;
+  font-weight: 600;
+  border-bottom-color: #2563eb;
+}
+
+.page-tabs button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.section-title {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.0625rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+
+.item-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: min(32rem, 80vw);
+}
+
+.items-table .row-inactive td {
+  opacity: 0.6;
+}
+
+.manual-invoice {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.manual-invoice .party-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.line-items-table td {
+  vertical-align: top;
+}
+
+.line-items-table input,
+.line-items-table select {
+  font: inherit;
+  width: 100%;
+  min-width: 4.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+}
+
+.line-items-table td:first-child {
+  min-width: 14rem;
+}
+
+.line-items-table td.num input {
+  text-align: right;
+}
+
+.line-items-table input[aria-invalid='true'] {
+  border-color: #dc2626;
+}
+
+.line-items-table small {
+  display: block;
+  margin-top: 0.25rem;
+  text-align: left;
+}
+
+.line-items-table .line-total {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.875rem;
+}
+
+.line-items-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.line-items-summary {
+  margin: 0;
+  min-width: 16rem;
+}
+
+.line-items-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 0.25rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.line-items-summary dt {
+  opacity: 0.75;
+}
+
+.line-items-summary dd {
+  margin: 0;
+}
+
+.line-items-summary .grand-total {
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  margin-top: 0.25rem;
+  padding-top: 0.5rem;
+  font-weight: 700;
+}
+
+.line-items-summary .grand-total dt {
+  opacity: 1;
+}
+
+/* Numeric columns right-align inside tables too (.table th/td set text-align: left). */
+.table .num {
+  text-align: right;
+}
+
+/* The line-items table needs the full content width. */
+.form-card.manual-invoice {
+  max-width: none;
+}
+
+.manual-invoice .form-grid,
+.manual-invoice > .field {
+  max-width: 56rem;
+}
+
+/* --- Phase 10: estimates ---------------------------------------------------------- */
+
+/* Status colours: draft grey, sent blue, accepted green, rejected red, expired orange,
+   converted purple. Always shown with the text label, never colour alone. */
+.badge.est-draft {
+  background: color-mix(in srgb, #64748b 18%, transparent);
+}
+.badge.est-sent {
+  background: color-mix(in srgb, #2563eb 20%, transparent);
+}
+.badge.est-accepted {
+  background: color-mix(in srgb, #16a34a 22%, transparent);
+}
+.badge.est-rejected {
+  background: color-mix(in srgb, #dc2626 22%, transparent);
+}
+.badge.est-expired {
+  background: color-mix(in srgb, #ea580c 24%, transparent);
+}
+.badge.est-converted {
+  background: color-mix(in srgb, #7c3aed 20%, transparent);
+}
+
+.badge-large {
+  font-size: 0.875rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.pre-wrap {
+  white-space: pre-wrap;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.clickable-row:hover td {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.row-actions-cell {
+  width: 3rem;
+  text-align: right;
+}
+
+.estimate-filters {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.estimate-filters .field input[type='date'] {
+  min-width: 9.5rem;
+}
+
+.share-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #2563eb 8%, transparent);
+  border: 1px solid color-mix(in srgb, #2563eb 25%, transparent);
+}
+
+.share-box input {
+  flex: 1;
+  min-width: 14rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+}
+
+.totals-foot th,
+.totals-foot td {
+  border-bottom: none;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  font-weight: 400;
+}
+
+.totals-foot .grand-total-row th,
+.totals-foot .grand-total-row td {
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  font-weight: 700;
+}
+
+/* Public estimate portal: no app shell. */
+.portal-page {
+  min-height: 100vh;
+  padding: 2rem 1rem;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.portal-card {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  border-radius: 0.75rem;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.portal-card h2 {
+  font-size: 1rem;
+  margin: 0 0 0.375rem;
+}
+
+.portal-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.portal-header p {
+  margin: 0.125rem 0;
+}
+
+.portal-business {
+  font-size: 1.25rem !important;
+}
+
+.portal-logo {
+  max-height: 3rem;
+  margin-bottom: 0.5rem;
+}
+
+.portal-meta {
+  text-align: right;
+}
+
+.portal-meta h1 {
+  margin: 0 0 0.375rem;
+  font-size: 1.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.portal-meta dl {
+  margin: 0.75rem 0 0;
+}
+
+.portal-meta dl div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.portal-meta dt {
+  opacity: 0.7;
+}
+
+.portal-meta dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.portal-banner {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+}
+
+.portal-banner-success {
+  background: color-mix(in srgb, #16a34a 15%, transparent);
+}
+.portal-banner-danger {
+  background: color-mix(in srgb, #dc2626 14%, transparent);
+}
+.portal-banner-info {
+  background: color-mix(in srgb, #7c3aed 14%, transparent);
+}
+.portal-banner-warning {
+  background: color-mix(in srgb, #ea580c 16%, transparent);
+}
+
+.portal-respond {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.portal-footer {
+  text-align: center;
+  margin-top: 1rem;
+}
+
+@media (max-width: 640px) {
+  .portal-card {
+    padding: 1.25rem;
+  }
+  .portal-meta {
+    text-align: left;
+  }
+  .portal-meta dl div {
+    justify-content: flex-start;
+  }
+}
+
+/* Estimates list: same hover/focus reveal as the invoice list's "⋯" button. */
+.estimates-table tbody tr:hover .row-menu-trigger,
+.estimates-table tbody tr:focus-within .row-menu-trigger {
+  opacity: 1;
+}

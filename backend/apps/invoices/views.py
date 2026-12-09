@@ -8,13 +8,21 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.extraction import services as extraction_services
+from apps.invoices import line_items as line_item_service
 from apps.invoices import services
 from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
-from apps.invoices.serializers import InvoiceSerializer, InvoiceUpdateSerializer
+from apps.invoices.numbering import generate_invoice_number, preview_invoice_number
+from apps.invoices.serializers import (
+    InvoiceSerializer,
+    InvoiceUpdateSerializer,
+    LineItemsReplaceSerializer,
+    ManualInvoiceSerializer,
+)
 from apps.payments.services import paid_total
 from apps.workspaces.audit import diff, log_action
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
+from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
@@ -95,6 +103,11 @@ class InvoiceViewSet(
     POST   /api/invoices/{id}/unarchive/  archived -> active
     DELETE /api/invoices/{id}/          pending, or confirmed/archived without payments;
                                         removes its documents too (409 if it has payments)
+    POST   /api/invoices/manual/        create a confirmed invoice from line items (Phase 9)
+    GET    /api/invoices/next-number/?direction=   preview the next auto-generated number
+    PUT    /api/invoices/{id}/line-items/  replace the lines and recompute the totals; 405
+                                        while archived; 409 if the new total is below the
+                                        amount paid and not confirmed
 
     There is no create: invoices only come from POST /api/documents/upload/.
     An invoice in another workspace is 403 on every detail endpoint (WorkspaceScopeMixin).
@@ -104,6 +117,10 @@ class InvoiceViewSet(
     serializer_class = InvoiceSerializer
     pagination_class = StandardPagination
     http_method_names = ["get", "post", "put", "delete", "head", "options"]
+
+    def get_serializer_context(self):
+        # Detail responses include the invoice's line items; list rows don't.
+        return {**super().get_serializer_context(), "include_line_items": self.action != "list"}
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -143,6 +160,129 @@ class InvoiceViewSet(
             if overpaid_confirmed:
                 changes["overpayment_confirmed"] = True
             log_action(request, invoice, "updated", changes)
+        return Response(self._detail(invoice.pk))
+
+    @action(detail=False, methods=["post"])
+    def manual(self, request: Request) -> Response:
+        """Create a confirmed invoice without a document. Totals come from the lines."""
+        workspace = self.get_workspace()
+        serializer = ManualInvoiceSerializer(
+            data=request.data, context=self.get_serializer_context()
+        )
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        lines = data["line_items"]
+        totals = line_item_service.sum_lines(
+            [
+                line_item_service.compute_line(
+                    line["unit_price_paise"],
+                    line["quantity"],
+                    line["tax_rate_bps"],
+                    line["discount_bps"],
+                )
+                for line in lines
+            ]
+        )
+        with transaction.atomic():
+            number = data.get("invoice_number") or generate_invoice_number(
+                workspace, data["direction"]
+            )
+            invoice = Invoice.objects.create(
+                workspace=workspace,
+                party_id=data["party_id"],
+                direction=data["direction"],
+                invoice_number=number,
+                invoice_date=data["invoice_date"],
+                due_date=data.get("due_date"),
+                currency=data["currency"],
+                description=data["notes"],
+                subtotal_paise=totals.subtotal_paise,
+                discount_paise=totals.discount_paise,
+                tax_amount_paise=totals.tax_amount_paise,
+                total_paise=totals.total_paise,
+                review_status=Invoice.ReviewStatus.CONFIRMED,
+                created_by=request.user,
+            )
+            line_item_service.replace_line_items(invoice, lines)
+            duplicates = services.refresh_duplicate_flag(invoice)
+        log_action(
+            request,
+            invoice,
+            "created",
+            {
+                "source": "manual",
+                "invoice_number": number,
+                "direction": invoice.direction,
+                "total": paise_to_str(invoice.total_paise),
+                "line_count": len(lines),
+            },
+        )
+        body = self._detail(invoice.pk)
+        body["duplicate_warning"] = bool(duplicates)
+        body["duplicate_invoice_ids"] = [str(i) for i in duplicates]
+        return Response(body, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"], url_path="next-number")
+    def next_number(self, request: Request) -> Response:
+        """Preview the next auto-generated number for ?direction= (nothing is reserved)."""
+        direction = request.query_params.get("direction", "").strip()
+        if direction not in Invoice.Direction.values:
+            raise ValidationError({"direction": ["Must be incoming or outgoing."]})
+        return Response({"invoice_number": preview_invoice_number(self.get_workspace(), direction)})
+
+    @action(detail=True, methods=["put"], url_path="line-items")
+    def line_items(self, request: Request, pk=None) -> Response:
+        """Replace all line items of a confirmed invoice and recompute its totals."""
+        with transaction.atomic():
+            # Same row lock payment writes take, so the paid total can't change mid-check.
+            invoice = Invoice.objects.select_for_update().get(pk=self.get_object().pk)
+            if invoice.is_archived:
+                return archived_response()
+            if not invoice.is_confirmed:
+                raise Conflict("Line items can only be edited on a confirmed invoice.")
+            serializer = LineItemsReplaceSerializer(
+                data=request.data, context=self.get_serializer_context()
+            )
+            serializer.is_valid(raise_exception=True)
+            lines = serializer.validated_data["line_items"]
+            new_total = line_item_service.sum_lines(
+                [
+                    line_item_service.compute_line(
+                        line["unit_price_paise"],
+                        line["quantity"],
+                        line["tax_rate_bps"],
+                        line["discount_bps"],
+                    )
+                    for line in lines
+                ]
+            ).total_paise
+
+            overpaid_confirmed = False
+            paid = paid_total(invoice.pk)
+            if max(0, paid - new_total) > max(0, paid - invoice.total_paise):
+                if not serializer.validated_data.get("is_overpayment_confirmed"):
+                    return overpayment_response(paid, new_total)
+                overpaid_confirmed = True
+
+            before_lines = [
+                line_item_service.line_audit_summary(line) for line in invoice.line_items.all()
+            ]
+            before_total = paise_to_str(invoice.total_paise)
+            line_item_service.replace_line_items(invoice, lines)
+            services.refresh_duplicate_flag(invoice)
+
+        changes = {
+            "line_items": {
+                "before": before_lines,
+                "after": [
+                    line_item_service.line_audit_summary(line) for line in invoice.line_items.all()
+                ],
+            },
+            "total": {"before": before_total, "after": paise_to_str(invoice.total_paise)},
+        }
+        if overpaid_confirmed:
+            changes["overpayment_confirmed"] = True
+        log_action(request, invoice, "updated", changes)
         return Response(self._detail(invoice.pk))
 
     @action(detail=False, methods=["get"])

@@ -232,9 +232,12 @@ export default function InvoiceListPage() {
             {exporting && <span className="spinner" aria-hidden="true" />}
             {exporting ? 'Exporting…' : 'Export CSV'}
           </button>
-          <button type="button" className="btn-primary" onClick={() => setShowUpload((s) => !s)}>
+          <button type="button" className="btn-secondary" onClick={() => setShowUpload((s) => !s)}>
             {showUpload ? 'Close upload' : 'Upload invoice'}
           </button>
+          <Link to="/invoices/new" className="btn-primary">
+            Create invoice
+          </Link>
         </div>
       </div>
 

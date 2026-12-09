@@ -75,17 +75,21 @@ def log_action(
     *,
     entity_type: str | None = None,
     entity_id=None,
+    workspace=None,
 ) -> AuditLog | None:
     """Record an auditable action. Never raises; returns the entry or None on failure.
 
     `entity_type` / `entity_id` override what's read from `entity`, e.g. after a delete
-    (Django clears a deleted instance's pk).
+    (Django clears a deleted instance's pk). `workspace` is needed for anonymous requests
+    (e.g. the public estimate portal), which are logged with no actor.
     """
     try:
+        user = getattr(request, "user", None)
+        authenticated = bool(user is not None and user.is_authenticated)
         with transaction.atomic():  # savepoint: a failure can't break an outer transaction
             return AuditLog.objects.create(
-                workspace=request.user.profile.workspace,
-                actor=request.user,
+                workspace=workspace or user.profile.workspace,
+                actor=user if authenticated else None,
                 entity_type=entity_type or entity_type_of(entity),
                 entity_id=entity_id or entity.id,
                 action=action,

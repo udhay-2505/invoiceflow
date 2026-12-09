@@ -155,3 +155,57 @@ def status_annotations(today: date, due_soon_cutoff: date) -> dict:
         "outstanding_paise": Greatest(Value(0), F("total_paise") - F("amount_paid_paise")),
         "overpaid_paise": Greatest(Value(0), F("amount_paid_paise") - F("total_paise")),
     }
+
+
+# --- Estimates (Phase 10) -------------------------------------------------------------
+#
+# Estimate status is derived, like invoice status: the model stores what happened
+# (sent_at, accepted_at, rejected_at, converted_invoice) and the status is computed here.
+# Precedence: converted > accepted > rejected > expired > sent > draft.
+#   expired  = valid_until is before today (workspace timezone) and the estimate isn't
+#              accepted, rejected or converted.
+
+EstimateStatus = Literal["draft", "sent", "accepted", "rejected", "expired", "converted"]
+ESTIMATE_STATUSES: tuple[str, ...] = (
+    "draft",
+    "sent",
+    "accepted",
+    "rejected",
+    "expired",
+    "converted",
+)
+
+
+def derive_estimate_status(
+    *,
+    sent_at,
+    accepted_at,
+    rejected_at,
+    converted_invoice_id,
+    valid_until: date | None,
+    today: date,
+) -> EstimateStatus:
+    if converted_invoice_id is not None:
+        return "converted"
+    if accepted_at is not None:
+        return "accepted"
+    if rejected_at is not None:
+        return "rejected"
+    if valid_until is not None and valid_until < today:
+        return "expired"
+    if sent_at is not None:
+        return "sent"
+    return "draft"
+
+
+def estimate_status_annotation(today: date) -> Case:
+    """The same derivation as an ORM expression (for list filters): annotate as `status`."""
+    return Case(
+        When(converted_invoice__isnull=False, then=Value("converted")),
+        When(accepted_at__isnull=False, then=Value("accepted")),
+        When(rejected_at__isnull=False, then=Value("rejected")),
+        When(valid_until__lt=today, then=Value("expired")),
+        When(sent_at__isnull=False, then=Value("sent")),
+        default=Value("draft"),
+        output_field=CharField(),
+    )

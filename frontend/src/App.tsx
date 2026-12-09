@@ -13,6 +13,12 @@ import DashboardPage from './pages/dashboard/DashboardPage'
 import InvoiceDetailPage from './pages/invoices/InvoiceDetailPage'
 import InvoiceListPage from './pages/invoices/InvoiceListPage'
 import InvoiceReviewPage from './pages/invoices/InvoiceReviewPage'
+import NewInvoicePage from './pages/invoices/NewInvoicePage'
+import EstimateDetailPage from './pages/estimates/EstimateDetailPage'
+import EstimateFormPage from './pages/estimates/EstimateFormPage'
+import EstimateListPage from './pages/estimates/EstimateListPage'
+import EstimatePortalPage from './pages/estimates/EstimatePortalPage'
+import ItemsPage from './pages/items/ItemsPage'
 import PartyDetailPage from './pages/parties/PartyDetailPage'
 import PartyFormPage from './pages/parties/PartyFormPage'
 import PartyListPage from './pages/parties/PartyListPage'
@@ -44,16 +50,24 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        {/* Public: no login, no app shell. */}
+        <Route path="/estimate-portal/:token" element={<EstimatePortalPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/invoices" element={<InvoiceListPage />} />
+            <Route path="/invoices/new" element={<NewInvoicePage />} />
             <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/invoices/:id/review" element={<InvoiceReviewPage />} />
+            <Route path="/estimates" element={<EstimateListPage />} />
+            <Route path="/estimates/new" element={<EstimateFormPage key="new" />} />
+            <Route path="/estimates/:id" element={<EstimateDetailPage />} />
+            <Route path="/estimates/:id/edit" element={<EstimateFormPage key="edit" />} />
             <Route path="/parties" element={<PartyListPage />} />
             <Route path="/parties/new" element={<PartyFormPage key="new" />} />
             <Route path="/parties/:id" element={<PartyDetailPage />} />
             <Route path="/parties/:id/edit" element={<PartyFormPage key="edit" />} />
+            <Route path="/items" element={<ItemsPage />} />
             <Route path="/settings/custom-fields" element={<CustomFieldsPage />} />
             <Route path="/audit-log" element={<AuditLogPage />} />
           </Route>

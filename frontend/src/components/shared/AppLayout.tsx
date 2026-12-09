@@ -42,7 +42,9 @@ export function AppLayout() {
             Invoices
             <OverdueBadge />
           </NavLink>
+          <NavLink to="/estimates">Estimates</NavLink>
           <NavLink to="/parties">Parties</NavLink>
+          <NavLink to="/items">Items</NavLink>
           <NavLink to="/settings/custom-fields" className={inSettings ? 'active' : undefined}>
             Settings
           </NavLink>

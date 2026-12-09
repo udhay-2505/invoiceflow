@@ -8,12 +8,14 @@ Every serializer here expects `workspace` in its context.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 from rest_framework import serializers
 
 from apps.documents.models import Document
-from apps.invoices import services
+from apps.invoices import line_items, services
 from apps.invoices.models import Invoice
+from apps.items.models import Item
 from apps.parties.models import Party
 from invoiceflow.utils.exceptions import WorkspaceScopeError
 from invoiceflow.utils.fields import AmountField, paise_to_str
@@ -75,6 +77,11 @@ class InvoiceSerializer(serializers.ModelSerializer):
         for api_name, model_name in AMOUNT_FIELDS:
             data[api_name] = paise_to_str(getattr(invoice, model_name))
         data.update(self._status(invoice))
+        if self.context.get("include_line_items"):
+            # Detail responses only. Empty for invoices that came from an uploaded document.
+            data["line_items"] = [
+                line_items.line_item_payload(line) for line in invoice.line_items.all()
+            ]
         return data
 
     def _status(self, invoice: Invoice) -> dict:
@@ -169,6 +176,22 @@ class InvoiceUpdateSerializer(serializers.Serializer):
                 {"due_date": ["Due date can't be before the invoice date."]}
             )
 
+        if invoice.pk and invoice.line_items.exists():
+            # Amounts of a line-item invoice are computed from its lines: edit those instead.
+            def changed(api_name: str, model_name: str) -> bool:
+                value = attrs[api_name]
+                if value is None and model_name in ("discount_paise", "tax_amount_paise"):
+                    value = 0  # blank discount/tax is stored as 0
+                return value != getattr(invoice, model_name)
+
+            errors = {
+                api_name: ["This invoice's amounts come from its line items. Edit the line items."]
+                for api_name, model_name in AMOUNT_FIELDS
+                if api_name in attrs and changed(api_name, model_name)
+            }
+            if errors:
+                raise serializers.ValidationError(errors)
+
         if invoice.is_confirmed:
             # A confirmed invoice must stay confirmable.
             errors = {}
@@ -198,3 +221,148 @@ class InvoiceUpdateSerializer(serializers.Serializer):
         invoice.save()
         services.refresh_duplicate_flag(invoice)
         return invoice
+
+
+# --- manual invoices & line items (Phase 9) ----------------------------------------
+
+
+class LineItemInputSerializer(serializers.Serializer):
+    """One line as sent by the client. Totals are never accepted: they're computed.
+
+    With item_id, description / unit_price / tax_rate_bps default to the catalog item's
+    values when left out (the line keeps its own copy, so later catalog edits don't change
+    existing invoices).
+    """
+
+    item_id = serializers.UUIDField(required=False, allow_null=True)
+    description = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, trim_whitespace=True
+    )
+    quantity = serializers.DecimalField(max_digits=10, decimal_places=3, min_value=Decimal("0.001"))
+    unit_price = AmountField()
+    tax_rate_bps = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=10000
+    )
+    discount_bps = serializers.IntegerField(required=False, min_value=0, max_value=10000)
+
+    def validate_item_id(self, value):
+        if value is None:
+            return None
+        item = Item.objects.filter(pk=value).first()
+        if item is None:
+            raise serializers.ValidationError("Unknown item.")
+        if item.workspace_id != self.context["workspace"].id:
+            raise WorkspaceScopeError("That item belongs to another workspace.")
+        return value
+
+    def validate(self, attrs: dict) -> dict:
+        item = Item.objects.get(pk=attrs["item_id"]) if attrs.get("item_id") else None
+        description = attrs.get("description") or (item.name if item else "")
+        unit_price = attrs.get("unit_price")
+        if unit_price is None and item is not None:
+            unit_price = item.unit_price_paise
+        tax_rate = attrs.get("tax_rate_bps")
+        if tax_rate is None:
+            tax_rate = item.gst_rate_bps if item else 0
+        errors = {}
+        if not description:
+            errors["description"] = ["Enter a description."]
+        if unit_price is None:
+            errors["unit_price"] = ["Enter the unit price."]
+        if errors:
+            raise serializers.ValidationError(errors)
+        return {
+            "item": item,
+            "description": description[:500],
+            "quantity": attrs["quantity"],
+            "unit_price_paise": unit_price,
+            "tax_rate_bps": tax_rate,
+            "discount_bps": attrs.get("discount_bps", 0),
+        }
+
+
+class LineItemsField(serializers.ListField):
+    child = LineItemInputSerializer()
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("allow_empty", False)
+        kwargs.setdefault("max_length", line_items.MAX_LINE_ITEMS)
+        super().__init__(**kwargs)
+        self.error_messages["empty"] = "Add at least one line item."
+        self.error_messages["min_length"] = "Add at least one line item."
+
+
+def check_line_totals(lines: list[dict]) -> None:
+    """The invoice total must be positive and within the amount ceiling."""
+    totals = line_items.sum_lines(
+        [
+            line_items.compute_line(
+                line["unit_price_paise"],
+                line["quantity"],
+                line["tax_rate_bps"],
+                line["discount_bps"],
+            )
+            for line in lines
+        ]
+    )
+    if totals.total_paise <= 0:
+        raise serializers.ValidationError(
+            {"line_items": ["The invoice total must be greater than zero."]}
+        )
+    if totals.total_paise >= line_items.MAX_TOTAL_PAISE:
+        raise serializers.ValidationError({"line_items": ["The invoice total is too large."]})
+
+
+class ManualInvoiceSerializer(serializers.Serializer):
+    """POST /api/invoices/manual/ — create a confirmed invoice from line items."""
+
+    direction = serializers.ChoiceField(choices=Invoice.Direction.choices)
+    party_id = serializers.UUIDField()
+    invoice_number = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, allow_null=True
+    )
+    invoice_date = serializers.DateField()
+    due_date = serializers.DateField(required=False, allow_null=True)
+    currency = serializers.CharField(max_length=3, min_length=3, required=False, default="INR")
+    notes = serializers.CharField(
+        max_length=5000, required=False, allow_blank=True, trim_whitespace=True, default=""
+    )
+    line_items = LineItemsField()
+
+    def validate_currency(self, value: str) -> str:
+        value = value.strip().upper()
+        if not CURRENCY_RE.match(value):
+            raise serializers.ValidationError("Use a 3-letter ISO currency code, e.g. INR.")
+        return value
+
+    def validate_invoice_number(self, value: str | None) -> str | None:
+        return (value or "").strip() or None  # blank -> auto-generate
+
+    def validate_party_id(self, value):
+        party = Party.objects.filter(pk=value).only("id", "workspace_id").first()
+        if party is None:
+            raise serializers.ValidationError("Unknown party.")
+        if party.workspace_id != self.context["workspace"].id:
+            raise WorkspaceScopeError("That party belongs to another workspace.")
+        return value
+
+    def validate(self, attrs: dict) -> dict:
+        due_date = attrs.get("due_date")
+        if due_date and due_date < attrs["invoice_date"]:
+            raise serializers.ValidationError(
+                {"due_date": ["Due date can't be before the invoice date."]}
+            )
+        check_line_totals(attrs["line_items"])
+        return attrs
+
+
+class LineItemsReplaceSerializer(serializers.Serializer):
+    """PUT /api/invoices/{id}/line-items/ — replace every line and recompute the totals."""
+
+    line_items = LineItemsField()
+    # Request flag only: accept a new total below the amount already paid.
+    is_overpayment_confirmed = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs: dict) -> dict:
+        check_line_totals(attrs["line_items"])
+        return attrs

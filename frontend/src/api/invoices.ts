@@ -127,3 +127,50 @@ export function invoiceOverpaymentFrom(error: unknown): InvoiceOverpayment | nul
   if (body?.error?.code !== 'overpayment_would_result') return null
   return { totalPaidPaise: body.total_paid_paise ?? 0, newTotalPaise: body.new_total_paise ?? 0 }
 }
+
+/** One line as sent to the server: no totals (the server computes them). */
+export interface LineItemInput {
+  item_id: string | null
+  description: string
+  quantity: string
+  unit_price: string
+  tax_rate_bps: number
+  discount_bps: number
+}
+
+export interface ManualInvoiceInput {
+  direction: InvoiceDirection
+  party_id: string
+  /** Leave out to auto-generate (prefix + sequence). */
+  invoice_number?: string
+  invoice_date: string
+  due_date: string | null
+  currency: string
+  notes: string
+  line_items: LineItemInput[]
+}
+
+export async function createManualInvoice(input: ManualInvoiceInput): Promise<ConfirmedInvoice> {
+  const { data } = await api.post<ApiSuccess<ConfirmedInvoice>>('/invoices/manual/', input)
+  return data.data
+}
+
+/** The number the next auto-numbered invoice would get (not reserved). */
+export async function getNextInvoiceNumber(direction: InvoiceDirection): Promise<string> {
+  const { data } = await api.get<ApiSuccess<{ invoice_number: string }>>('/invoices/next-number/', {
+    params: { direction },
+  })
+  return data.data.invoice_number
+}
+
+export async function replaceLineItems(
+  id: string,
+  lineItems: LineItemInput[],
+  isOverpaymentConfirmed = false,
+): Promise<Invoice> {
+  const { data } = await api.put<ApiSuccess<Invoice>>(`/invoices/${id}/line-items/`, {
+    line_items: lineItems,
+    is_overpayment_confirmed: isOverpaymentConfirmed,
+  })
+  return data.data
+}
