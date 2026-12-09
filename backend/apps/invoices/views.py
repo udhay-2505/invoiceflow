@@ -1,6 +1,7 @@
 """Invoice endpoints. Every queryset is scoped by WorkspaceScopeMixin."""
 
-from rest_framework import mixins, viewsets
+from django.db import transaction
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
@@ -11,6 +12,7 @@ from apps.invoices import services
 from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
 from apps.invoices.serializers import InvoiceSerializer, InvoiceUpdateSerializer
+from apps.payments.services import paid_total
 from apps.workspaces.audit import diff, log_action
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
 from invoiceflow.utils.fields import paise_to_str
@@ -35,6 +37,41 @@ def invoice_snapshot(invoice: Invoice) -> dict:
     }
 
 
+def archived_response() -> Response:
+    """405: archived invoices are read-only until unarchived."""
+    return Response(
+        {
+            "error": {
+                "message": "Unarchive the invoice before editing.",
+                "code": "invoice_is_archived",
+            }
+        },
+        status=status.HTTP_405_METHOD_NOT_ALLOWED,
+    )
+
+
+def overpayment_response(paid_paise: int, new_total_paise: int) -> Response:
+    """409: the new total is below what's already been paid; needs explicit confirmation."""
+    response = Response(
+        {
+            "error": {
+                "message": (
+                    f"Payments of {paise_to_str(paid_paise)} are already recorded; a total of "
+                    f"{paise_to_str(new_total_paise)} would overpay this invoice by "
+                    f"{paise_to_str(paid_paise - new_total_paise)}."
+                ),
+                "code": "overpayment_would_result",
+            },
+            "requires_overpayment_confirmation": True,
+            "total_paid_paise": paid_paise,
+            "new_total_paise": new_total_paise,
+        },
+        status=status.HTTP_409_CONFLICT,
+    )
+    response.enveloped = True  # already in its final shape
+    return response
+
+
 class InvoiceViewSet(
     EnvelopeMixin,
     WorkspaceScopeMixin,
@@ -48,7 +85,9 @@ class InvoiceViewSet(
                                         filters: see apps/invoices/filters.py; &page=&page_size=
     GET    /api/invoices/alerts/        overdue + due soon (confirmed, active), most urgent first
     GET    /api/invoices/{id}/          pending_review, confirmed or archived
-    PUT    /api/invoices/{id}/          review/edit fields (never review_status)
+    PUT    /api/invoices/{id}/          review/edit fields (never review_status); 405 while
+                                        archived; 409 if a new total below the amount paid
+                                        isn't confirmed (is_overpayment_confirmed=true)
     POST   /api/invoices/{id}/confirm/  pending_review -> confirmed (+ duplicate warning)
     POST   /api/invoices/{id}/extract/  run AI extraction and pre-fill (pending_review only)
     GET    /api/invoices/{id}/extraction/  the saved extraction (404 if none yet)
@@ -58,6 +97,7 @@ class InvoiceViewSet(
                                         removes its documents too (409 if it has payments)
 
     There is no create: invoices only come from POST /api/documents/upload/.
+    An invoice in another workspace is 403 on every detail endpoint (WorkspaceScopeMixin).
     """
 
     queryset = Invoice.objects.select_related("party").prefetch_related("documents")
@@ -74,16 +114,34 @@ class InvoiceViewSet(
 
     def update(self, request: Request, *args, **kwargs) -> Response:
         """Partial semantics: fields left out of the body keep their current values."""
-        invoice = self.get_object()
-        before = invoice_snapshot(invoice)
-        serializer = InvoiceUpdateSerializer(
-            invoice, data=request.data, partial=True, context=self.get_serializer_context()
-        )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
+        with transaction.atomic():
+            # Same row lock payment writes take, so the paid total can't change mid-check.
+            invoice = Invoice.objects.select_for_update().get(pk=self.get_object().pk)
+            if invoice.is_archived:
+                return archived_response()
+            before = invoice_snapshot(invoice)
+            serializer = InvoiceUpdateSerializer(
+                invoice, data=request.data, partial=True, context=self.get_serializer_context()
+            )
+            serializer.is_valid(raise_exception=True)
+
+            overpaid_confirmed = False
+            new_total = serializer.validated_data.get("total")
+            if invoice.is_confirmed and new_total is not None:
+                paid = paid_total(invoice.pk)
+                # Same rule as payments: only a change that creates or increases an
+                # overpayment needs confirming.
+                if max(0, paid - new_total) > max(0, paid - invoice.total_paise):
+                    if not serializer.validated_data.get("is_overpayment_confirmed"):
+                        return overpayment_response(paid, new_total)
+                    overpaid_confirmed = True
+
+            serializer.save()
         # Only edits to confirmed invoices are audited; review-step autosaves aren't records yet.
         changes = diff(before, invoice_snapshot(invoice))
         if invoice.is_confirmed and changes:
+            if overpaid_confirmed:
+                changes["overpayment_confirmed"] = True
             log_action(request, invoice, "updated", changes)
         return Response(self._detail(invoice.pk))
 
@@ -93,7 +151,7 @@ class InvoiceViewSet(
 
     @action(detail=True, methods=["post"])
     def confirm(self, request: Request, pk=None) -> Response:
-        invoice = self.get_object()  # scoped: 404 for other workspaces
+        invoice = self.get_object()  # scoped: 403 for other workspaces
         try:
             invoice, duplicates = services.confirm_invoice(invoice.pk, self.get_workspace())
         except services.ConfirmationError as exc:
@@ -111,7 +169,7 @@ class InvoiceViewSet(
 
     @action(detail=True, methods=["post"])
     def extract(self, request: Request, pk=None) -> Response:
-        invoice = self.get_object()  # scoped: 404 for other workspaces
+        invoice = self.get_object()  # scoped: 403 for other workspaces
         outcome = extraction_services.run_extraction(invoice, self.get_workspace())
         return Response(
             {

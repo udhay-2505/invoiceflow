@@ -73,7 +73,8 @@ class PartyViewSet(
     GET    /api/parties/        ?type=&custom_type=&is_archived=&search=&sort=&page=&page_size=
     GET    /api/parties/custom-types/   distinct custom party types in this workspace
     POST   /api/parties/
-    GET    /api/parties/{id}/   + "invoices" (latest 10 confirmed) and "payment_summary"
+    GET    /api/parties/{id}/   + "invoices" (latest 10 confirmed, non-archived) and
+                                "payment_summary" (same invoices)
     PUT    /api/parties/{id}/   (single-party responses all carry the activity fields)
     DELETE /api/parties/{id}/   archives; ?hard=true deletes permanently
     """

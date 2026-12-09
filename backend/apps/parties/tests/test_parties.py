@@ -258,7 +258,7 @@ class TestWorkspaceIsolation:
         assert archived == []
 
     def test_cannot_read_other_workspace_party(self, auth_client, bobs_party):
-        assert auth_client.get(detail(bobs_party["id"])).status_code == 404
+        assert auth_client.get(detail(bobs_party["id"])).status_code == 403
 
     def test_cannot_update_other_workspace_party(self, auth_client, bobs_party):
         response = auth_client.put(
@@ -266,14 +266,32 @@ class TestWorkspaceIsolation:
             {"type": "customer", "display_name": "Hijacked"},
             format="json",
         )
-        assert response.status_code == 404
+        assert response.status_code == 403
         assert Party.objects.get(pk=bobs_party["id"]).display_name == "Bob's Secret Supplier"
 
     def test_cannot_archive_or_delete_other_workspace_party(self, auth_client, bobs_party):
-        assert auth_client.delete(detail(bobs_party["id"])).status_code == 404
-        assert auth_client.delete(f"{detail(bobs_party['id'])}?hard=true").status_code == 404
+        assert auth_client.delete(detail(bobs_party["id"])).status_code == 403
+        assert auth_client.delete(f"{detail(bobs_party['id'])}?hard=true").status_code == 403
         party = Party.objects.get(pk=bobs_party["id"])
         assert party.is_archived is False
 
     def test_search_does_not_leak(self, auth_client, bobs_party):
         assert auth_client.get(f"{URL}?search=Secret").json()["data"] == []
+
+
+class TestCrossWorkspaceIs403:
+    def test_party_and_custom_field_in_other_workspace(self, auth_client, other_client, party):
+        from apps.parties.models import CustomFieldDefinition
+
+        assert other_client.get(f"/api/parties/{party.id}/").status_code == 403
+        response = other_client.get(f"/api/parties/{party.id}/")
+        assert response.json()["error"]["code"] == "workspace_scope"
+        definition = CustomFieldDefinition.objects.filter(workspace=party.workspace).first()
+        assert other_client.get(f"/api/custom-fields/{definition.id}/").status_code == 403
+        # Unknown or malformed ids are still 404, and the owner still gets 200.
+        assert (
+            other_client.get("/api/parties/00000000-0000-0000-0000-000000000000/").status_code
+            == 404
+        )
+        assert other_client.get("/api/parties/not-a-uuid/").status_code == 404
+        assert auth_client.get(f"/api/parties/{party.id}/").status_code == 200

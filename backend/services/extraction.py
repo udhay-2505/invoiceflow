@@ -19,8 +19,10 @@ from typing import Literal
 from django.conf import settings
 from django.utils.module_loading import import_string
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 from pydantic import BaseModel
+from pydantic import ValidationError as PydanticValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +184,30 @@ def parse_extraction(parsed: object, raw_response: dict | None = None) -> Extrac
 _AUDIT_EXCLUDE = {"sdk_http_response", "automatic_function_calling_history"}
 
 
+def failure_reason(exc: Exception) -> str:
+    """The exception's message, safe to log: never document contents, the raw API
+    response body or the API key.
+
+    - Gemini API errors: the API's status and message only (str() would embed the whole
+      error response body).
+    - Invalid JSON from the model: the parser's message, not the text it choked on.
+    - Schema validation errors: field locations and error types, not the input values.
+    """
+    if isinstance(exc, genai_errors.APIError):
+        reason = f"{exc.code} {exc.status}: {exc.message}"
+    elif isinstance(exc, json.JSONDecodeError):
+        reason = f"model returned invalid JSON ({exc.msg})"
+    elif isinstance(exc, PydanticValidationError):
+        problems = ", ".join(
+            f"{'.'.join(str(part) for part in err['loc'])}: {err['type']}"
+            for err in exc.errors(include_input=False)[:5]
+        )
+        reason = f"{exc.error_count()} validation error(s): {problems}"
+    else:
+        reason = str(exc)
+    return reason[:500]
+
+
 def _audit_copy(response) -> dict:
     """A JSON-safe copy of the API response for ExtractionRecord.raw_response.
 
@@ -219,8 +245,9 @@ class GeminiExtractionService(ExtractionService):
             parsed = json.loads(strip_code_fences(text))
             return parse_extraction(parsed, raw_response=_audit_copy(response))
         except Exception as exc:  # noqa: BLE001 — extraction must never break the upload flow
-            # Log the failure type only: never document contents or the API key.
-            logger.warning("Gemini extraction failed: %s", type(exc).__name__)
+            logger.warning(
+                "Gemini extraction failed: %s: %s", type(exc).__name__, failure_reason(exc)
+            )
             return ExtractionResult(status="failed", fields={}, raw_response=None)
 
     def _generate_with_timeout(self, data: bytes, mime_type: str):

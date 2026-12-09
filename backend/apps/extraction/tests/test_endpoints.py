@@ -210,7 +210,7 @@ class TestExtractEndpoint:
     def test_other_workspace_cannot_extract(self, other_client, pending):
         canned(total="100")
         response = extract(other_client, pending["invoice_id"])
-        assert response.status_code == 404
+        assert response.status_code == 403
         assert not ExtractionRecord.objects.exists()
         assert FakeExtractionService.calls == []
         assert Invoice.objects.get(pk=pending["invoice_id"]).total_paise is None
@@ -240,11 +240,11 @@ class TestStoredExtraction:
         assert body["invoice"]["id"] == pending["invoice_id"]
         assert len(FakeExtractionService.calls) == calls
 
-    def test_other_workspace_404(self, auth_client, other_client, pending):
+    def test_other_workspace_403(self, auth_client, other_client, pending):
         canned(total="1")
         extract(auth_client, pending["invoice_id"])
         response = other_client.get(f"/api/invoices/{pending['invoice_id']}/extraction/")
-        assert response.status_code == 404
+        assert response.status_code == 403
 
 
 class TestConfirmHook:

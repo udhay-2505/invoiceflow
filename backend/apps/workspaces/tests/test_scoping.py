@@ -64,7 +64,7 @@ def test_list_only_returns_own_workspace_rows(user_a, user_b):
 def test_cannot_retrieve_other_workspace_row_by_id(user_a, user_b):
     b_row = CustomFieldDefinition.objects.filter(workspace=user_b.profile.workspace).first()
     response = _call(_DetailView, user_a, pk=b_row.pk)
-    assert response.status_code == 404
+    assert response.status_code == 403  # exists, but in another workspace
 
     own = _call(_DetailView, user_b, pk=b_row.pk)
     assert own.status_code == 200

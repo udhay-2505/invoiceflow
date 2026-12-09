@@ -10,6 +10,7 @@ from django.db import DatabaseError, transaction
 from apps.parties.models import Party
 from apps.workspaces.audit import diff, entity_type_of, log_action, sanitize_changes
 from apps.workspaces.models import AuditLog
+from conftest import DEFAULT_PASSWORD
 
 pytestmark = pytest.mark.django_db
 
@@ -289,7 +290,7 @@ class TestOtherActions:
 class TestEndpoint:
     def test_lists_workspace_entries_newest_first(self, auth_client, make_confirmed_invoice, user):
         invoice = make_confirmed_invoice()
-        body = auth_client.get(URL).json()["data"]
+        body = auth_client.get(URL).json()["results"]
         assert [e["action"] for e in body][:2] == ["confirmed", "created"]
         first = body[0]
         assert set(first) == {
@@ -300,31 +301,136 @@ class TestEndpoint:
             "actor_name",
             "changes",
             "created_at",
+            "invoice_id",
         }
         assert first["entity_id"] == invoice["id"] and first["actor_name"] == user.name
 
     def test_filters(self, auth_client, make_confirmed_invoice):
         invoice = make_confirmed_invoice(total="100.00")
         pay(auth_client, invoice["id"], "10.00")
-        only_invoices = auth_client.get(URL + "?entity_type=invoice").json()["data"]
+        only_invoices = auth_client.get(URL + "?entity_type=invoice").json()["results"]
         assert {e["entity_type"] for e in only_invoices} == {"invoice"}
-        by_action = auth_client.get(URL + "?action=payment_added").json()["data"]
+        by_action = auth_client.get(URL + "?action=payment_added").json()["results"]
         assert [e["action"] for e in by_action] == ["payment_added"]
-        by_id = auth_client.get(URL + f"?entity_id={invoice['id']}").json()["data"]
+        by_id = auth_client.get(URL + f"?entity_id={invoice['id']}").json()["results"]
         assert {e["entity_id"] for e in by_id} == {invoice["id"]}
         assert auth_client.get(URL + "?entity_id=nope").status_code == 422
 
-    def test_limited_to_50(self, auth_client, user, party):
+    def test_paginated_50_per_page(self, auth_client, user, party):
         request = SimpleNamespace(user=user)
         for _ in range(55):
             log_action(request, party, "updated")
-        assert len(auth_client.get(URL).json()["data"]) == 50
+
+        first = auth_client.get(URL).json()
+        assert set(first) == {"count", "next", "previous", "results"}
+        assert first["count"] == 55 and len(first["results"]) == 50
+        assert first["previous"] is None and first["next"].endswith("/api/audit-log/?page=2")
+
+        second = auth_client.get(first["next"]).json()
+        assert len(second["results"]) == 5 and second["next"] is None
+        assert second["previous"] is not None
+        ids = [e["id"] for e in first["results"] + second["results"]]
+        assert len(set(ids)) == 55  # no entry on two pages
+
+        assert auth_client.get(URL + "?page=3").status_code == 404
+
+    def test_page_size_param_capped_at_200(self, auth_client, user, party):
+        request = SimpleNamespace(user=user)
+        for _ in range(205):
+            log_action(request, party, "updated")
+        assert len(auth_client.get(URL + "?page_size=10").json()["results"]) == 10
+        assert len(auth_client.get(URL + "?page_size=500").json()["results"]) == 200
+
+    def test_filters_apply_across_pages(self, auth_client, user, party):
+        request = SimpleNamespace(user=user)
+        for _ in range(60):
+            log_action(request, party, "updated")
+        log_action(request, party, "archived")
+        body = auth_client.get(URL + "?action=updated&page=2").json()
+        assert body["count"] == 60
+        assert {e["action"] for e in body["results"]} == {"updated"}
+        assert "action=updated" in body["previous"]
 
     def test_workspace_isolation(self, auth_client, other_client, make_confirmed_invoice):
         make_confirmed_invoice()
-        assert other_client.get(URL).json()["data"] == []
+        assert other_client.get(URL).json() == {
+            "count": 0,
+            "next": None,
+            "previous": None,
+            "results": [],
+        }
 
     def test_read_only_and_auth(self, auth_client, api_client):
         assert api_client.get(URL).status_code == 401
         assert auth_client.post(URL, {}, format="json").status_code == 405
         assert auth_client.delete(URL).status_code == 405
+
+
+class TestDateRangeFilter:
+    def test_entries_outside_range_excluded(self, auth_client, user, party):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(user.profile.workspace.timezone)  # Asia/Kolkata
+        request = SimpleNamespace(user=user)
+        stamps = {
+            "early": datetime(2026, 11, 30, 23, 0, tzinfo=tz),
+            "first-day": datetime(2026, 12, 1, 0, 30, tzinfo=tz),  # still 30 Nov in UTC
+            "last-day": datetime(2026, 12, 5, 23, 59, tzinfo=tz),
+            "late": datetime(2026, 12, 6, 0, 1, tzinfo=tz),
+        }
+        for name, when in stamps.items():
+            entry = log_action(request, party, name)
+            AuditLog.objects.filter(pk=entry.pk).update(created_at=when)
+
+        def actions(query):
+            response = auth_client.get(URL + query)
+            assert response.status_code == 200, response.json()
+            return {e["action"] for e in response.json()["results"]}
+
+        assert actions("?from_date=2026-12-01&to_date=2026-12-05") == {"first-day", "last-day"}
+        assert actions("?from_date=2026-12-06") == {"late"}
+        assert actions("?to_date=2026-11-30") == {"early"}
+
+    def test_invalid_dates_are_422(self, auth_client):
+        assert auth_client.get(URL + "?from_date=12/01/2026").status_code == 422
+        response = auth_client.get(URL + "?from_date=2026-12-05&to_date=2026-12-01")
+        assert response.status_code == 422
+        assert "to_date" in response.json()["error"]["fields"]
+
+
+class TestPaymentEntriesLinkToInvoice:
+    def test_invoice_id_for_live_and_deleted_payments(self, auth_client, make_confirmed_invoice):
+        invoice = make_confirmed_invoice()
+        payment = pay(auth_client, invoice["id"], "10.00")
+        entries = auth_client.get(URL + "?entity_type=payment").json()["results"]
+        assert {e["invoice_id"] for e in entries} == {invoice["id"]}
+
+        auth_client.delete(f"/api/payments/{payment['id']}/")
+        entries = auth_client.get(URL + "?entity_type=payment").json()["results"]
+        assert {e["action"] for e in entries} == {"payment_added", "payment_deleted"}
+        assert {e["invoice_id"] for e in entries} == {invoice["id"]}  # from the recorded entry
+
+        other = auth_client.get(URL + "?entity_type=invoice").json()["results"]
+        assert {e["invoice_id"] for e in other} == {None}
+
+
+class TestLoginIsAudited:
+    def test_successful_login_logged_with_ip_only(self, api_client, user):
+        response = api_client.post(
+            "/api/auth/login/",
+            {"email": user.email, "password": DEFAULT_PASSWORD},
+            format="json",
+            REMOTE_ADDR="203.0.113.7",
+        )
+        assert response.status_code == 200, response.json()
+        entry = AuditLog.objects.get(action="login")
+        assert (entry.entity_type, entry.entity_id, entry.actor_id) == ("user", user.id, user.id)
+        assert entry.changes == {"ip": "203.0.113.7"}
+
+    def test_failed_login_not_logged(self, api_client, user):
+        response = api_client.post(
+            "/api/auth/login/", {"email": user.email, "password": "wrong"}, format="json"
+        )
+        assert response.status_code == 401
+        assert not AuditLog.objects.filter(action="login").exists()

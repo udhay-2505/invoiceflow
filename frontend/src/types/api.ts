@@ -309,3 +309,24 @@ export interface RecentPayment {
   party: { id: string; display_name: string } | null
   created_at: string
 }
+
+export interface AuditLogEntry {
+  id: string
+  entity_type: string
+  entity_id: string
+  action: string
+  /** "System" when the acting user no longer exists. */
+  actor_name: string
+  changes: Record<string, unknown> | null
+  created_at: string
+  /** For payment entries: the payment's invoice (null if unknown or not a payment). */
+  invoice_id: string | null
+}
+
+/** GET /api/audit-log/ — DRF page-number pagination. */
+export interface AuditLogPage {
+  count: number
+  next: string | null
+  previous: string | null
+  results: AuditLogEntry[]
+}

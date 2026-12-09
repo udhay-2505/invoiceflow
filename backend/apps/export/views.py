@@ -3,7 +3,12 @@
 GET /api/export/invoices/csv/   same filters as GET /api/invoices/ (no pagination)
 GET /api/export/payments/csv/   ?invoice_id=&direction=&party_id=&date_from=&date_to=
                                 (dates filter payment_date)
+
+Each export is written to the audit log (entity_type "export", action "csv_export") with
+the filters used and the row count; never the file's contents.
 """
+
+import uuid
 
 from rest_framework.request import Request
 from rest_framework.views import APIView
@@ -17,7 +22,24 @@ from apps.invoices.filters import (
 )
 from apps.invoices.models import Invoice
 from apps.invoices.services import workspace_today
+from apps.workspaces.audit import log_action
 from apps.workspaces.mixins import WorkspaceScopeMixin
+
+
+def log_export(request: Request, dataset: str, row_count: int) -> None:
+    """Audit an export. An export isn't a stored record, so each one gets its own id."""
+    log_action(
+        request,
+        None,
+        "csv_export",
+        {
+            "dataset": dataset,
+            "filters": request.query_params.dict(),
+            "row_count": row_count,
+        },
+        entity_type="export",
+        entity_id=uuid.uuid4(),
+    )
 
 
 class InvoiceCsvExportView(WorkspaceScopeMixin, APIView):
@@ -26,6 +48,7 @@ class InvoiceCsvExportView(WorkspaceScopeMixin, APIView):
         # Same filters (and status annotations) as the invoice list; page/page_size ignored.
         qs = filter_invoices(Invoice.objects.all(), request.query_params, workspace)
         filename = f"invoices_{workspace_today(workspace).isoformat()}.csv"
+        log_export(request, "invoices", qs.count())
         return services.csv_response(
             services.invoice_rows(qs, workspace), services.INVOICE_COLUMNS, filename
         )
@@ -45,6 +68,7 @@ class PaymentCsvExportView(WorkspaceScopeMixin, APIView):
             date_to=date_to,
         )
         filename = f"payments_{workspace_today(workspace).isoformat()}.csv"
+        log_export(request, "payments", qs.count())
         return services.csv_response(
             services.payment_rows(qs, workspace), services.PAYMENT_COLUMNS, filename
         )

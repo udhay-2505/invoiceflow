@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { overpaymentFrom, type PaymentInput } from '../../api/payments'
 import { errorMessage } from '../../api/client'
+import { useMe } from '../../hooks/useAuth'
 import { useSavePayment } from '../../hooks/usePayments'
 import type { ApiErrorBody, Payment, PaymentMethod, PaymentResult } from '../../types/api'
 import { newUuid } from '../../utils/uuid'
 import { maxLength, validateAmount, validateIsoDate } from '../../utils/validators'
-import { formatAmount, PAYMENT_METHOD_LABELS } from './format'
+import { formatAmount, PAYMENT_METHOD_LABELS, todayInTimezone } from './format'
 
 interface FormValues {
   amount: string
@@ -19,12 +20,6 @@ interface FormValues {
 
 const FIELDS: (keyof FormValues)[] = ['amount', 'payment_date', 'method', 'reference', 'notes']
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024
-
-/** Today's date in the browser's timezone as YYYY-MM-DD. */
-function localToday(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 /** Paise as an integer from a decimal string ("1,234.5" -> 123450), or null. */
 function toPaise(amount: string): number | null {
@@ -53,6 +48,8 @@ export function PaymentForm({
   onCancel: () => void
 }) {
   const save = useSavePayment(invoiceId, payment?.id)
+  // "Today" is the workspace's date (its IANA timezone), not the browser's.
+  const workspaceTimezone = useMe().data?.workspace.timezone
   const [idempotencyKey, setIdempotencyKey] = useState(newUuid)
   const [overpaidBy, setOverpaidBy] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -70,7 +67,7 @@ export function PaymentForm({
     reValidateMode: 'onChange',
     defaultValues: {
       amount: payment?.amount ?? defaultAmount ?? '',
-      payment_date: payment?.payment_date ?? localToday(),
+      payment_date: payment?.payment_date ?? todayInTimezone(workspaceTimezone),
       method: payment?.method ?? 'upi',
       reference: payment?.reference ?? '',
       notes: payment?.notes ?? '',

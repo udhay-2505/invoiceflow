@@ -21,6 +21,9 @@ import type {
 import { maxLength, validateAmount, validateIsoDate } from '../../utils/validators'
 import { DIRECTION_LABELS } from './format'
 
+/** Party picker search results per query (the API allows up to 100). */
+const PICKER_LIMIT = 50
+
 type FormValues = InvoiceInput
 type FieldName = keyof FormValues
 
@@ -109,7 +112,7 @@ function PartyPicker({
     const handle = setTimeout(() => setTerm(search.trim()), 250)
     return () => clearTimeout(handle)
   }, [search])
-  const { data, isFetching } = useParties({ search: term || undefined, page_size: 20 })
+  const { data, isFetching } = useParties({ search: term || undefined, page_size: PICKER_LIMIT })
   const results = data?.data ?? []
   const selectedMissing = initial && value === initial.id && !results.some((p) => p.id === value)
 

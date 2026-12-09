@@ -328,3 +328,33 @@ class TestPaymentCsv:
         # Asking for another workspace's invoice by id yields nothing, not their data.
         rows = read_csv(other_client.get(PAYMENTS_CSV + f"?invoice_id={inv['id']}"))
         assert rows[1:] == []
+
+
+class TestExportAudit:
+    def test_each_export_is_logged_with_filters_and_row_count(
+        self, auth_client, make_confirmed_invoice, acme
+    ):
+        from apps.workspaces.models import AuditLog
+
+        make_confirmed_invoice(party_obj=acme, invoice_number="A-1")
+        make_confirmed_invoice(party_obj=acme, invoice_number="A-2")
+        body = read_csv(auth_client.get(INVOICES_CSV + "?search=A-1&status=unpaid"))
+        read_csv(auth_client.get(PAYMENTS_CSV))
+
+        entries = AuditLog.objects.filter(entity_type="export").order_by("created_at")
+        assert [e.action for e in entries] == ["csv_export", "csv_export"]
+        invoices_entry, payments_entry = entries
+        assert invoices_entry.changes == {
+            "dataset": "invoices",
+            "filters": {"search": "A-1", "status": "unpaid"},
+            "row_count": len(body) - 1,  # minus the header
+        }
+        assert invoices_entry.changes["row_count"] == 1
+        assert payments_entry.changes == {"dataset": "payments", "filters": {}, "row_count": 0}
+        assert invoices_entry.entity_id != payments_entry.entity_id
+
+    def test_rejected_export_is_not_logged(self, auth_client):
+        from apps.workspaces.models import AuditLog
+
+        assert auth_client.get(INVOICES_CSV + "?party_id=nope").status_code == 422
+        assert not AuditLog.objects.filter(entity_type="export").exists()

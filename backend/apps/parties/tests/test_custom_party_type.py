@@ -209,7 +209,7 @@ class TestIsolation:
             {"type": "other", "display_name": "Hijack", "custom_type": "Mine"},
             format="json",
         )
-        assert response.status_code == 404
+        assert response.status_code == 403
         assert Party.objects.get(pk=party_id).custom_type == "Agent"
 
     def test_unauthenticated(self, api_client):

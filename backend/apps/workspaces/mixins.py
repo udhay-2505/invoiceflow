@@ -7,6 +7,9 @@ Every view that reads or writes workspace-owned data MUST inherit WorkspaceScope
         queryset = Party.objects.all()
 """
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404
+
 from apps.workspaces.models import Workspace
 from invoiceflow.utils.exceptions import WorkspaceScopeError
 
@@ -20,6 +23,22 @@ class WorkspaceScopeMixin:
 
     def get_queryset(self):
         return super().get_queryset().filter(workspace=self.get_workspace())
+
+    def get_object(self):
+        """Scoped detail lookup (generic views): a record that exists in another workspace
+        is 403; one that doesn't exist at all (or a malformed id) is 404."""
+        try:
+            return super().get_object()
+        except Http404:
+            pk = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
+            model = self.get_queryset().model
+            try:
+                elsewhere = model.objects.filter(pk=pk).exists()
+            except (ValueError, DjangoValidationError):  # not a valid id
+                elsewhere = False
+            if elsewhere:
+                raise WorkspaceScopeError() from None
+            raise
 
     def perform_create(self, serializer):
         serializer.save(workspace=self.get_workspace())

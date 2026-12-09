@@ -5,8 +5,8 @@ import { uploadDocument } from '../../api/invoices'
 import type { ApiErrorBody, InvoiceDirection } from '../../types/api'
 
 const MAX_BYTES = 10 * 1024 * 1024
-const ACCEPTED_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
-const ACCEPTED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png']
+const ACCEPTED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+const ACCEPTED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp']
 const ACCEPT_ATTR = [...ACCEPTED_TYPES, ...ACCEPTED_EXTENSIONS].join(',')
 
 /** Client-side pre-check; the server re-validates the real type and size. */
@@ -14,7 +14,7 @@ function precheck(file: File): string | null {
   const name = file.name.toLowerCase()
   const typeOk =
     ACCEPTED_TYPES.includes(file.type) || ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext))
-  if (!typeOk) return `"${file.name}" isn't supported. Upload a PDF, JPG, JPEG or PNG file.`
+  if (!typeOk) return `"${file.name}" isn't supported. Upload a PDF, JPG, JPEG, PNG or WebP file.`
   if (file.size === 0) return `"${file.name}" is empty.`
   if (file.size > MAX_BYTES)
     return `"${file.name}" is ${(file.size / 1_048_576).toFixed(1)} MB. The limit is 10 MB.`
@@ -119,7 +119,7 @@ export function UploadPanel() {
           <>
             <strong>Drop an invoice here or click to choose a file</strong>
             <span id="upload-help" className="small muted">
-              PDF, JPG or PNG · up to 10 MB
+              PDF, JPG, PNG or WebP · up to 10 MB
             </span>
           </>
         )}

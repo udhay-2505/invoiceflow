@@ -14,6 +14,7 @@ import type {
   CustomFieldFormat,
   CustomFieldType,
 } from '../../types/api'
+import { SettingsTabs } from './SettingsTabs'
 
 const TYPE_LABELS: Record<CustomFieldType, string> = {
   text: 'Text',
@@ -250,6 +251,7 @@ export default function CustomFieldsPage() {
 
   return (
     <>
+      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Custom party fields</h1>

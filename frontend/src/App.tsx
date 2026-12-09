@@ -5,8 +5,10 @@ import { errorMessage } from './api/client'
 import { AppLayout } from './components/shared/AppLayout'
 import { ProtectedRoute } from './components/shared/ProtectedRoute'
 import { useHealth } from './hooks/useHealth'
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
+import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import DashboardPage from './pages/dashboard/DashboardPage'
 import InvoiceDetailPage from './pages/invoices/InvoiceDetailPage'
 import InvoiceListPage from './pages/invoices/InvoiceListPage'
@@ -14,6 +16,7 @@ import InvoiceReviewPage from './pages/invoices/InvoiceReviewPage'
 import PartyDetailPage from './pages/parties/PartyDetailPage'
 import PartyFormPage from './pages/parties/PartyFormPage'
 import PartyListPage from './pages/parties/PartyListPage'
+import AuditLogPage from './pages/settings/AuditLogPage'
 import CustomFieldsPage from './pages/settings/CustomFieldsPage'
 
 /** Health check on load (Phase 0); only visible when the API can't be reached. */
@@ -39,6 +42,8 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
@@ -50,6 +55,7 @@ export default function App() {
             <Route path="/parties/:id" element={<PartyDetailPage />} />
             <Route path="/parties/:id/edit" element={<PartyFormPage key="edit" />} />
             <Route path="/settings/custom-fields" element={<CustomFieldsPage />} />
+            <Route path="/audit-log" element={<AuditLogPage />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { LoginInput } from '../../api/auth'
 import { errorMessage } from '../../api/client'
+import { Toast } from '../../components/shared/Toast'
 import { useLogin } from '../../hooks/useAuth'
 import { applyFieldErrors } from '../../utils/formErrors'
 
@@ -11,7 +12,18 @@ const FIELDS = ['email', 'password'] as const
 export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
+  const state = location.state as { from?: string; toast?: string } | null
+  const from = state?.from ?? '/dashboard'
+  // A one-off message passed in navigation state, e.g. after a password reset.
+  const [toast, setToast] = useState<string | null>(state?.toast ?? null)
+  const dismissToast = useCallback(() => setToast(null), [])
+
+  useEffect(() => {
+    // Drop it from history so a refresh or Back doesn't show it again.
+    if (state?.toast) {
+      navigate(location.pathname, { replace: true, state: state.from ? { from: state.from } : null })
+    }
+  }, [state, navigate, location.pathname])
   const loginMutation = useLogin()
   const [formError, setFormError] = useState<string | null>(null)
   const {
@@ -64,6 +76,10 @@ export default function LoginPage() {
           {errors.password && <small className="field-error">{errors.password.message}</small>}
         </label>
 
+        <Link to="/forgot-password" className="auth-forgot">
+          Forgot password?
+        </Link>
+
         <button type="submit" className="btn-primary" disabled={isSubmitting}>
           {isSubmitting ? 'Logging in…' : 'Log in'}
         </button>
@@ -72,6 +88,7 @@ export default function LoginPage() {
           New to InvoiceFlow? <Link to="/register">Create an account</Link>
         </p>
       </form>
+      {toast && <Toast message={toast} tone="success" onDismiss={dismissToast} />}
     </main>
   )
 }

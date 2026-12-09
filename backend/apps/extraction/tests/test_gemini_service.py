@@ -201,3 +201,62 @@ class TestSettingsChecks:
         settings.EXTRACTION_SERVICE = "services.extraction.StubExtractionService"
         settings.GEMINI_API_KEY = ""
         assert self.run() == set()
+
+
+# --- failure logging: the message, never document data or the raw API body ---------
+
+
+def logged_failure(caplog) -> str:
+    messages = [r.getMessage() for r in caplog.records if "extraction failed" in r.getMessage()]
+    assert len(messages) == 1, messages
+    return messages[0]
+
+
+def test_api_error_logs_status_and_message_not_raw_body(gemini, pdf_path, caplog):
+    from google.genai import errors
+
+    body = {
+        "error": {
+            "code": 404,
+            "message": "This model models/x is no longer available.",
+            "status": "NOT_FOUND",
+            "details": [{"raw": "RAW-RESPONSE-BODY"}],
+        }
+    }
+    gemini.return_value.models.generate_content.side_effect = errors.ClientError(404, body)
+    with caplog.at_level("WARNING"):
+        GeminiExtractionService().extract(pdf_path, "application/pdf")
+    message = logged_failure(caplog)
+    assert "ClientError: 404 NOT_FOUND: This model models/x is no longer available." in message
+    assert "RAW-RESPONSE-BODY" not in message
+    assert "test-key" not in message
+
+
+def test_generic_error_logs_full_message(gemini, pdf_path, caplog):
+    gemini.return_value.models.generate_content.side_effect = RuntimeError("503 unavailable")
+    with caplog.at_level("WARNING"):
+        GeminiExtractionService().extract(pdf_path, "application/pdf")
+    assert "RuntimeError: 503 unavailable" in logged_failure(caplog)
+
+
+def test_invalid_json_logs_parser_message_not_model_text(gemini, pdf_path, caplog):
+    respond_with(gemini, "Invoice for Sharma Textiles, total 1180")
+    with caplog.at_level("WARNING"):
+        GeminiExtractionService().extract(pdf_path, "application/pdf")
+    message = logged_failure(caplog)
+    assert "JSONDecodeError: model returned invalid JSON (Expecting value)" in message
+    assert "Sharma" not in message
+
+
+def test_validation_error_logs_locations_not_values():
+    from pydantic import BaseModel
+
+    class Model(BaseModel):
+        total: int
+
+    try:
+        Model(total="SECRET-INVOICE-VALUE")
+    except Exception as exc:  # noqa: BLE001
+        reason = ex.failure_reason(exc)
+    assert reason.startswith("1 validation error(s): total: int_parsing")
+    assert "SECRET-INVOICE-VALUE" not in reason

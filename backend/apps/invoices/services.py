@@ -225,14 +225,18 @@ PARTY_RECENT_INVOICES = 10
 
 
 def party_activity(party, workspace: Workspace) -> dict:
-    """Confirmed-invoice activity for one party, for the party detail page.
+    """Active (confirmed, non-archived) invoice activity for one party, for its detail page.
 
     {"invoices": latest 10 (invoice_date DESC), "payment_summary": totals over ALL the
-    party's confirmed invoices}. Status comes from status_annotations() via
-    annotate_status; amounts are decimal strings. Scoped to the workspace.
+    party's active invoices}. Archived invoices are left out of both, like the main invoice
+    list. Status comes from status_annotations() via annotate_status; amounts are decimal
+    strings. Scoped to the workspace.
     """
     confirmed = Invoice.objects.filter(
-        workspace=workspace, party=party, review_status=Invoice.ReviewStatus.CONFIRMED
+        workspace=workspace,
+        party=party,
+        review_status=Invoice.ReviewStatus.CONFIRMED,
+        is_archived=False,
     )
     annotated = annotate_status(confirmed, workspace)
 

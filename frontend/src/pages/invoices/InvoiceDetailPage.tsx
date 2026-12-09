@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import type { InvoiceInput } from '../../api/invoices'
+import { invoiceOverpaymentFrom, type InvoiceInput, type InvoiceOverpayment } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
+import { Modal } from '../../components/shared/Modal'
 import { useInvoice, useSetInvoiceArchived, useUpdateInvoice } from '../../hooks/useInvoices'
 import { formatDate } from '../../utils/dates'
+import { formatINR } from '../../utils/money'
 import { DirectionBadge, DocumentViewer, PaymentStatusBadge, TimingStatusBadge } from './components'
 import { DIRECTION_LABELS, dueHint, formatAmount } from './format'
 import { InvoiceForm } from './InvoiceForm'
@@ -27,6 +29,12 @@ export default function InvoiceDetailPage() {
   const { data: invoice, isPending, isError, error } = useInvoice(id)
   const update = useUpdateInvoice(id!)
   const [editing, setEditing] = useState(false)
+  // A save whose new total is below the amount paid, waiting for the user to confirm.
+  const [overpayment, setOverpayment] = useState<{
+    input: InvoiceInput
+    details: InvoiceOverpayment
+  } | null>(null)
+  const [confirmError, setConfirmError] = useState<string | null>(null)
 
   if (isPending) return <p className="muted">Loading…</p>
   if (isError) return <p className="form-error">{errorMessage(error)}</p>
@@ -35,8 +43,27 @@ export default function InvoiceDetailPage() {
   const hint = dueHint(invoice)
 
   const onSave = async (input: InvoiceInput) => {
-    await update.mutateAsync(input)
-    setEditing(false)
+    try {
+      await update.mutateAsync(input)
+      setEditing(false)
+    } catch (error) {
+      const details = invoiceOverpaymentFrom(error)
+      if (!details) throw error // the form shows field/other errors
+      setConfirmError(null)
+      setOverpayment({ input, details })
+    }
+  }
+
+  const onConfirmOverpayment = async () => {
+    if (!overpayment) return
+    setConfirmError(null)
+    try {
+      await update.mutateAsync({ ...overpayment.input, is_overpayment_confirmed: true })
+      setOverpayment(null)
+      setEditing(false)
+    } catch (error) {
+      setConfirmError(errorMessage(error))
+    }
   }
 
   return (
@@ -70,9 +97,12 @@ export default function InvoiceDetailPage() {
           ) : (
             !editing && (
               <>
-                <button type="button" className="btn-primary" onClick={() => setEditing(true)}>
-                  Edit
-                </button>
+                {/* Archived invoices are read-only (the API answers 405); unarchive to edit. */}
+                {!invoice.is_archived && (
+                  <button type="button" className="btn-primary" onClick={() => setEditing(true)}>
+                    Edit
+                  </button>
+                )}
                 <InvoiceLifecycleActions
                   invoice={invoice}
                   variant="buttons"
@@ -87,8 +117,8 @@ export default function InvoiceDetailPage() {
       {invoice.is_archived && (
         <div className="archived-banner" role="status">
           <span>
-            <strong>Archived.</strong> This invoice is hidden from the main list and its payments
-            are read-only.
+            <strong>Archived.</strong> This invoice is hidden from the main list and is read-only:
+            unarchive it to edit the invoice or its payments.
           </span>
           <button
             type="button"
@@ -107,6 +137,48 @@ export default function InvoiceDetailPage() {
           <strong>Possible duplicate:</strong> another confirmed invoice has the same number, party
           and total. Check it isn't recorded twice.
         </div>
+      )}
+
+      {overpayment && (
+        <Modal
+          title="Total below amount paid?"
+          onClose={() => setOverpayment(null)}
+          closeDisabled={update.isPending}
+        >
+          <p>
+            Payments of <strong>{formatINR(overpayment.details.totalPaidPaise)}</strong> are
+            already recorded. A total of{' '}
+            <strong>{formatINR(overpayment.details.newTotalPaise)}</strong> would make this invoice
+            overpaid by{' '}
+            <strong>
+              {formatINR(overpayment.details.totalPaidPaise - overpayment.details.newTotalPaise)}
+            </strong>
+            .
+          </p>
+          {confirmError && (
+            <p className="form-error" role="alert">
+              {confirmError}
+            </p>
+          )}
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setOverpayment(null)}
+              disabled={update.isPending}
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={onConfirmOverpayment}
+              disabled={update.isPending}
+            >
+              {update.isPending ? 'Saving…' : 'Save as overpaid'}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {editing ? (

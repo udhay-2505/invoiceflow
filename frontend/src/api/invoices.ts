@@ -39,6 +39,8 @@ export interface InvoiceInput {
   discount: string
   tax_amount: string
   total: string
+  /** Request flag only: accept a new total below the amount already paid. */
+  is_overpayment_confirmed?: boolean
 }
 
 export async function listInvoices(params: InvoiceListParams): Promise<ApiPage<Invoice>> {
@@ -107,4 +109,21 @@ export async function getExtraction(id: string): Promise<ExtractionResponse | nu
     if (axios.isAxiosError(error) && error.response?.status === 404) return null
     throw error
   }
+}
+
+export interface InvoiceOverpayment {
+  totalPaidPaise: number
+  newTotalPaise: number
+}
+
+/** The details of a 409 "new total is below the amount paid" response, or null. */
+export function invoiceOverpaymentFrom(error: unknown): InvoiceOverpayment | null {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) return null
+  const body = error.response.data as {
+    error?: { code?: string }
+    total_paid_paise?: number
+    new_total_paise?: number
+  }
+  if (body?.error?.code !== 'overpayment_would_result') return null
+  return { totalPaidPaise: body.total_paid_paise ?? 0, newTotalPaise: body.new_total_paise ?? 0 }
 }

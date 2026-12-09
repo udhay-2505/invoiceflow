@@ -142,7 +142,7 @@ class TestPaymentSummary:
 class TestScoping:
     def test_other_workspace_cannot_read_party(self, other_client, party, make_confirmed_invoice):
         make_confirmed_invoice()
-        assert other_client.get(f"/api/parties/{party.id}/").status_code == 404
+        assert other_client.get(f"/api/parties/{party.id}/").status_code == 403
 
     def test_invoices_and_payments_scoped_to_workspace(
         self, auth_client, other_client, other_user, party, make_confirmed_invoice
@@ -191,3 +191,28 @@ class TestResponses:
             "/api/parties/", {"type": "customer", "display_name": "New Co"}, format="json"
         ).json()["data"]
         assert body["invoices"] == [] and body["payment_summary"]["invoice_count"] == 0
+
+
+class TestArchivedInvoicesExcluded:
+    def test_archived_invoice_not_in_list_or_totals(
+        self, auth_client, make_confirmed_invoice, party
+    ):
+        active = make_confirmed_invoice(invoice_number="ACTIVE-1", total="1000.00")
+        archived = make_confirmed_invoice(invoice_number="OLD-1", total="500.00")
+        pay(auth_client, active["id"], "200.00")
+        pay(auth_client, archived["id"], "100.00")
+        assert auth_client.post(f"/api/invoices/{archived['id']}/archive/").status_code == 200
+
+        body = party_detail(auth_client, party.id)
+        assert [i["invoice_number"] for i in body["invoices"]] == ["ACTIVE-1"]
+        assert body["payment_summary"] == {
+            "total_paid": "200.00",
+            "total_outstanding": "800.00",
+            "invoice_count": 1,
+            "payment_count": 1,
+        }
+
+        auth_client.post(f"/api/invoices/{archived['id']}/unarchive/")
+        body = party_detail(auth_client, party.id)
+        assert body["payment_summary"]["invoice_count"] == 2
+        assert body["payment_summary"]["total_paid"] == "300.00"

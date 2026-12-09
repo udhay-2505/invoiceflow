@@ -36,3 +36,20 @@ export async function register(input: RegisterInput): Promise<User> {
 export async function logout(): Promise<void> {
   await api.post('/auth/logout/')
 }
+
+/** Ask for a reset link. Always 202, whether or not the email has an account. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await fetchCsrf()
+  await api.post('/auth/password/reset/request/', { email })
+}
+
+export interface PasswordResetConfirmInput {
+  token: string
+  new_password: string
+}
+
+/** Redeem a reset link's token. 204 on success; 422 for a bad/expired token or weak password. */
+export async function confirmPasswordReset(input: PasswordResetConfirmInput): Promise<void> {
+  await fetchCsrf()
+  await api.post('/auth/password/reset/confirm/', input)
+}

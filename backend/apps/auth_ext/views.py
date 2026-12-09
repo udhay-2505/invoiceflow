@@ -76,6 +76,8 @@ class LoginView(PublicAPIView):
         if user is None:
             raise AuthenticationFailed("Invalid email or password.", code="invalid_credentials")
         login(request, user)
+        # Only the client IP: never the password, session key or any token.
+        log_action(request, user, "login", {"ip": request.META.get("REMOTE_ADDR")})
         return Response({"data": _user_payload(user)})
 
 

@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useLogout, useMe } from '../../hooks/useAuth'
 import { useInvoices } from '../../hooks/useInvoices'
 
@@ -18,6 +18,9 @@ function OverdueBadge() {
 /** Shell for every logged-in page: top navigation plus the routed page. */
 export function AppLayout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // "Settings" covers every settings tab, including the audit log at /audit-log.
+  const inSettings = pathname.startsWith('/settings') || pathname.startsWith('/audit-log')
   const { data: user } = useMe()
   const logoutMutation = useLogout()
 
@@ -40,7 +43,9 @@ export function AppLayout() {
             <OverdueBadge />
           </NavLink>
           <NavLink to="/parties">Parties</NavLink>
-          <NavLink to="/settings/custom-fields">Settings</NavLink>
+          <NavLink to="/settings/custom-fields" className={inSettings ? 'active' : undefined}>
+            Settings
+          </NavLink>
         </nav>
         <button type="button" className="btn-secondary" onClick={onLogout}>
           Log out

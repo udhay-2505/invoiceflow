@@ -348,12 +348,12 @@ class TestCrossWorkspace:
         foreign = CustomFieldDefinition.objects.filter(
             workspace=other_user.profile.workspace
         ).first()
-        assert auth_client.get(detail(foreign.id)).status_code == 404
+        assert auth_client.get(detail(foreign.id)).status_code == 403
         response = auth_client.put(
             detail(foreign.id), {"label": "Hijacked", "field_type": "text"}, format="json"
         )
-        assert response.status_code == 404
-        assert auth_client.delete(detail(foreign.id)).status_code == 404
+        assert response.status_code == 403
+        assert auth_client.delete(detail(foreign.id)).status_code == 403
         foreign.refresh_from_db()
         assert foreign.label == "PAN Number"
 

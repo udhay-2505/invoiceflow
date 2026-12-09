@@ -129,7 +129,7 @@ All configuration comes from `backend/.env` (template: `backend/.env.example`). 
 | `MAX_UPLOAD_SIZE_BYTES` | `10485760` | Maximum upload size (10 MB). |
 | `EXTRACTION_TIMEOUT_SECONDS` | `30` | Hard time limit for one AI extraction. |
 | `GEMINI_API_KEY` | *(empty)* | Google Gemini API key. Empty = extraction disabled (manual entry only). |
-| `GEMINI_MODEL` | `gemini-3.5-flash` | Gemini model used for extraction. `gemini-2.5-flash` (the code default) is no longer available to new API users. |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | Gemini model used for extraction (also the default). Older models such as `gemini-2.0-flash` and `gemini-2.5-flash` are no longer available to new API users. |
 
 ## Project layout
 

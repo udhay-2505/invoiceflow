@@ -1852,3 +1852,123 @@ th.num .th-sort {
   align-items: center;
   gap: 1rem;
 }
+
+/* --- Success notice (e.g. login after a password reset) ---------------------------- */
+
+.form-success {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+  font-size: 0.875rem;
+}
+
+/* --- Settings sub-navigation ----------------------------------------------------- */
+
+.settings-tabs {
+  display: flex;
+  gap: 1.25rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.settings-tabs a {
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.7;
+  padding: 0.5rem 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+
+.settings-tabs a.active {
+  opacity: 1;
+  border-bottom-color: #2563eb;
+}
+
+/* --- Audit log ----------------------------------------------------------------- */
+
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.audit-filters .field {
+  min-width: 12rem;
+}
+
+.audit-table td {
+  vertical-align: top;
+}
+
+.audit-table .nowrap {
+  white-space: nowrap;
+}
+
+.audit-changes summary {
+  cursor: pointer;
+  color: #2563eb;
+}
+
+.audit-changes pre {
+  margin: 0.5rem 0 0;
+  max-width: 28rem;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* --- Password reset ------------------------------------------------------------ */
+
+.toast-success {
+  background: #15803d;
+  color: #fff;
+}
+
+.password-input {
+  display: flex;
+  align-items: stretch;
+}
+
+.password-input input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.password-toggle {
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0 0.75rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-left: none;
+  border-radius: 0 0.375rem 0.375rem 0;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.auth-intro {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.auth-forgot {
+  align-self: flex-end;
+  margin-top: -0.5rem;
+  font-size: 0.8125rem;
+}

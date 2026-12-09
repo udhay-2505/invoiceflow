@@ -14,7 +14,7 @@ env = environ.Env(
     MAX_UPLOAD_SIZE_BYTES=(int, 10 * 1024 * 1024),
     EXTRACTION_TIMEOUT_SECONDS=(int, 30),
     GEMINI_API_KEY=(str, ""),
-    GEMINI_MODEL=(str, "gemini-2.5-flash"),
+    GEMINI_MODEL=(str, "gemini-3.5-flash"),
     PASSWORD_RESET_TIMEOUT=(int, 60 * 60),
 )
 environ.Env.read_env(BASE_DIR / ".env")

@@ -8,7 +8,7 @@ export function Toast({
   durationMs = 5000,
 }: {
   message: string
-  tone?: 'error' | 'info'
+  tone?: 'error' | 'info' | 'success'
   onDismiss: () => void
   durationMs?: number
 }) {

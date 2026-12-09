@@ -150,3 +150,17 @@ def test_failure_rolls_back_everything(upload_dir, monkeypatch):
     assert not User.objects.filter(email="demo@invoiceflow.app").exists()
     assert not Invoice.objects.exists()
     assert list(upload_dir.rglob("*.pdf")) == []  # stored files cleaned up too
+
+
+def test_seeded_audit_log_spans_pages(seeded):
+    """21 invoices plus confirm/archive/payment actions make more than one page."""
+    from rest_framework.test import APIClient
+
+    client = APIClient()
+    client.force_login(seeded.user)
+    first = client.get("/api/audit-log/").json()
+    assert first["count"] > 50 and len(first["results"]) == 50
+    second = client.get("/api/audit-log/?page=2").json()
+    assert len(second["results"]) == first["count"] - 50
+    actions = {e["action"] for e in first["results"] + second["results"]}
+    assert {"confirmed", "archived", "payment_added"} <= actions

@@ -134,6 +134,8 @@ class InvoiceUpdateSerializer(serializers.Serializer):
     discount = AmountField()
     tax_amount = AmountField()
     total = AmountField(positive=True)
+    # Request flag only (not stored): accept a new total below the amount already paid.
+    is_overpayment_confirmed = serializers.BooleanField(required=False, default=False)
 
     def validate_currency(self, value: str) -> str:
         value = value.strip().upper()

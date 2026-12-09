@@ -213,10 +213,10 @@ class TestIsolation:
     def test_other_workspace_cannot_archive_unarchive_or_delete(
         self, auth_client, other_client, confirmed
     ):
-        assert archive(other_client, confirmed["id"]).status_code == 404
+        assert archive(other_client, confirmed["id"]).status_code == 403
         archive(auth_client, confirmed["id"])
-        assert unarchive(other_client, confirmed["id"]).status_code == 404
-        assert other_client.delete(f"{URL}{confirmed['id']}/").status_code == 404
+        assert unarchive(other_client, confirmed["id"]).status_code == 403
+        assert other_client.delete(f"{URL}{confirmed['id']}/").status_code == 403
         invoice = Invoice.objects.get(pk=confirmed["id"])
         assert invoice.is_archived is True
 
