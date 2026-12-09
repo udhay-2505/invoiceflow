@@ -1,4 +1,4 @@
-import type { ApiPage, ApiSuccess, Party, PartyType } from '../types/api'
+import type { ApiPage, ApiSuccess, ClientPortal, Party, PartyType } from '../types/api'
 import { api } from './client'
 
 export interface PartyListParams {
@@ -24,6 +24,7 @@ export interface PartyInput {
   bank_account_number: string
   notes: string
   is_archived?: boolean
+  reminder_opt_out?: boolean
   custom_values: { definition_id: string; value_text: string }[]
 }
 
@@ -56,4 +57,35 @@ export async function updateParty(id: string, input: Partial<PartyInput>): Promi
 /** Archives by default; `hard` deletes permanently. */
 export async function deleteParty(id: string, hard = false): Promise<void> {
   await api.delete(`/parties/${id}/`, { params: hard ? { hard: true } : undefined })
+}
+
+/** Issue (or replace) the party's client portal link. */
+export async function generatePortalLink(partyId: string): Promise<{ portal_url: string; created_at: string }> {
+  const { data } = await api.post<ApiSuccess<{ portal_url: string; created_at: string }>>(
+    '/workspace/client-portal/generate/',
+    { party_id: partyId },
+  )
+  return data.data
+}
+
+export async function revokePortalLink(partyId: string): Promise<void> {
+  await api.delete(`/workspace/client-portal/${partyId}/`)
+}
+
+// --- public (no login) ----------------------------------------------------------------
+
+export async function getClientPortal(token: string): Promise<ClientPortal> {
+  const { data } = await api.get<ApiSuccess<ClientPortal>>(`/client-portal/${encodeURIComponent(token)}/`)
+  return data.data
+}
+
+export interface UnsubscribeResult {
+  message: string
+  workspace_name: string
+  workspace_email: string | null
+}
+
+export async function unsubscribe(token: string): Promise<UnsubscribeResult> {
+  const { data } = await api.get<ApiSuccess<UnsubscribeResult>>(`/unsubscribe/${encodeURIComponent(token)}/`)
+  return data.data
 }

@@ -4,12 +4,13 @@ import { errorMessage } from '../../api/client'
 import { usePortalInvoice } from '../../hooks/useInvoices'
 import { formatDate } from '../../utils/dates'
 import { EstimateLinesTable } from '../estimates/components'
-import { formatAmount, PAYMENT_STATUS_LABELS } from './format'
+import { PortalBrand, PortalContactFooter, PortalStatusBadge } from '../portal/components'
+import { formatAmount, PAYMENT_METHOD_LABELS } from './format'
 
-/** /invoice-portal/:token — public, read-only view of an emailed invoice (no app shell). */
+/** /invoice-portal/:token — public, read-only view of one invoice (no app shell). */
 export default function InvoicePortalPage() {
   const { token = '' } = useParams()
-  const { data: invoice, isPending, isError, error } = usePortalInvoice(token)
+  const { data, isPending, isError, error } = usePortalInvoice(token)
 
   if (isPending) {
     return (
@@ -30,63 +31,36 @@ export default function InvoicePortalPage() {
     )
   }
 
-  const { business } = invoice
+  const { invoice, workspace } = data
   const money = (amount: string | null) => formatAmount(amount, invoice.currency)
   const paid = invoice.payment_status === 'paid'
   const outstanding = invoice.outstanding && invoice.outstanding !== '0.00' ? invoice.outstanding : null
-  const statusLabel = invoice.payment_status ? PAYMENT_STATUS_LABELS[invoice.payment_status] : null
-  const overdue = invoice.timing_status === 'overdue' && !paid
-  const lines = invoice.line_items.length
-    ? invoice.line_items
-    : [
-        {
-          description: invoice.notes || 'Invoice total',
-          quantity: '1',
-          unit_price: invoice.subtotal ?? invoice.total ?? '0.00',
-          tax_rate_bps: 0,
-          tax_amount: invoice.tax_amount ?? '0.00',
-          discount_bps: 0,
-          discount: invoice.discount ?? '0.00',
-          line_total: invoice.total ?? '0.00',
-          subtotal: invoice.subtotal ?? '0.00',
-        },
-      ]
+  const overdue = !paid && invoice.timing_status === 'overdue'
+  const hasLines = invoice.line_items.length > 0
 
   return (
     <main className="portal-page">
       <article className="portal-card">
         <header className="portal-header">
-          <div>
-            {business.logo_url && <img src={business.logo_url} alt="" className="portal-logo" />}
-            <h2 className="portal-business">{business.legal_name || business.name}</h2>
-            {business.address && <p className="muted small pre-wrap">{business.address}</p>}
-            {business.gstin && <p className="muted small">GSTIN {business.gstin}</p>}
-            {[business.phone, business.email, business.website].some(Boolean) && (
-              <p className="muted small">{[business.phone, business.email, business.website].filter(Boolean).join(' · ')}</p>
-            )}
-          </div>
-          <div className="portal-meta">
-            <h1>Invoice</h1>
-            {statusLabel && (
-              <span className={`badge badge-large ${overdue ? 'status-overdue' : `status-${invoice.payment_status}`}`}>
-                {overdue ? 'Overdue' : statusLabel}
-              </span>
-            )}
-            <dl>
+          <PortalBrand workspace={workspace} />
+          <p className="portal-doc-label">Invoice</p>
+        </header>
+
+        <section className="portal-summary" aria-label="Invoice summary">
+          <div className="portal-summary-main">
+            <div className="portal-summary-title">
+              <h1>{invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : 'Invoice'}</h1>
+              <PortalStatusBadge paymentStatus={invoice.payment_status} timingStatus={invoice.timing_status} large />
+            </div>
+            <dl className="portal-facts">
               <div>
-                <dt>Invoice #</dt>
-                <dd>{invoice.invoice_number ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>Date</dt>
+                <dt>Invoice date</dt>
                 <dd>{formatDate(invoice.invoice_date)}</dd>
               </div>
-              {invoice.due_date && (
-                <div>
-                  <dt>Due</dt>
-                  <dd>{formatDate(invoice.due_date)}</dd>
-                </div>
-              )}
+              <div>
+                <dt>Due date</dt>
+                <dd>{formatDate(invoice.due_date)}</dd>
+              </div>
               {invoice.party_name && (
                 <div>
                   <dt>Billed to</dt>
@@ -95,46 +69,101 @@ export default function InvoicePortalPage() {
               )}
             </dl>
           </div>
-        </header>
-
-        {paid ? (
-          <p className="portal-banner portal-banner-success" role="status">
-            Paid in Full. Thank you!
-          </p>
-        ) : (
-          outstanding && (
-            <div className={`amount-due${overdue ? ' amount-due-overdue' : ''}`} role="status">
-              <span>Amount Due</span>
-              <strong>{money(outstanding)}</strong>
-              {invoice.due_date && (
-                <span className="small">
-                  {overdue && invoice.days_overdue
-                    ? `Overdue by ${invoice.days_overdue} day${invoice.days_overdue === 1 ? '' : 's'}`
-                    : `Due ${formatDate(invoice.due_date)}`}
-                </span>
-              )}
+          <div className="portal-amounts">
+            <div>
+              <span className="muted small">Total</span>
+              <strong className="portal-total">{money(invoice.total)}</strong>
             </div>
-          )
+            {paid ? (
+              <p className="portal-banner portal-banner-success" role="status">
+                Paid in Full. Thank you!
+              </p>
+            ) : (
+              outstanding && (
+                <div className={`amount-due${overdue ? ' amount-due-overdue' : ' amount-due-pending'}`} role="status">
+                  <span>Outstanding</span>
+                  <strong>{money(outstanding)}</strong>
+                  {overdue && invoice.days_overdue ? (
+                    <span className="small">
+                      Overdue by {invoice.days_overdue} day{invoice.days_overdue === 1 ? '' : 's'}
+                    </span>
+                  ) : (
+                    invoice.due_date && <span className="small">Due {formatDate(invoice.due_date)}</span>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        </section>
+
+        {hasLines ? (
+          <section aria-labelledby="portal-lines">
+            <h2 id="portal-lines">Items</h2>
+            <EstimateLinesTable
+              lines={invoice.line_items}
+              currency={invoice.currency}
+              totals={{
+                subtotal: invoice.subtotal ?? '0.00',
+                discount: invoice.discount ?? '0.00',
+                tax_amount: invoice.tax_amount ?? '0.00',
+                total: invoice.total ?? '0.00',
+              }}
+            />
+          </section>
+        ) : (
+          <dl className="portal-facts portal-amount-list">
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{money(invoice.subtotal)}</dd>
+            </div>
+            <div>
+              <dt>Tax</dt>
+              <dd>{money(invoice.tax_amount)}</dd>
+            </div>
+            <div>
+              <dt>Total</dt>
+              <dd>{money(invoice.total)}</dd>
+            </div>
+          </dl>
         )}
 
-        <EstimateLinesTable
-          lines={lines}
-          currency={invoice.currency}
-          totals={{
-            subtotal: invoice.subtotal ?? '0.00',
-            discount: invoice.discount ?? '0.00',
-            tax_amount: invoice.tax_amount ?? '0.00',
-            total: invoice.total ?? '0.00',
-          }}
-        />
-        {invoice.amount_paid !== '0.00' && (
-          <p className="muted small">
-            Paid so far: {money(invoice.amount_paid)}
-            {outstanding && ` · Remaining: ${money(outstanding)}`}
-          </p>
+        {invoice.payments.length > 0 && (
+          <section aria-labelledby="portal-payments">
+            <h2 id="portal-payments">Payment history</h2>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Method</th>
+                    <th scope="col" className="num">
+                      Amount
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoice.payments.map((payment, index) => (
+                    <tr key={index}>
+                      <td>{formatDate(payment.payment_date)}</td>
+                      <td>{PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}</td>
+                      <td className="num">{money(payment.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="totals-foot">
+                  <tr className="grand-total-row">
+                    <th scope="row" colSpan={2} className="num">
+                      Total paid so far
+                    </th>
+                    <td className="num">{money(invoice.amount_paid)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
         )}
 
-        {invoice.notes && invoice.line_items.length > 0 && (
+        {invoice.notes && (
           <section>
             <h2>Notes</h2>
             <p className="pre-wrap">{invoice.notes}</p>
@@ -142,10 +171,12 @@ export default function InvoicePortalPage() {
         )}
 
         <div className="form-actions">
-          <a className="btn-secondary" href={invoice.pdf_url}>
+          <a className="btn-primary" href={invoice.pdf_url}>
             Download PDF
           </a>
         </div>
+
+        <PortalContactFooter workspace={workspace} />
       </article>
       <p className="portal-footer muted small">Sent with InvoiceFlow</p>
     </main>

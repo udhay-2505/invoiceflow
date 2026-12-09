@@ -68,25 +68,30 @@ def send_invoice_email(invoice: Invoice, to: str) -> bool:
     return send_email(to, context["subject"], html, text, reply_to=ws.email or None)
 
 
+def _plural(days: int) -> str:
+    return f"{days} day{'s' if days != 1 else ''}"
+
+
 def reminder_subject(reminder_type: str, days: int) -> str:
     if reminder_type == "due_today":
         return "Payment due today"
-    if reminder_type == "overdue":
-        return f"Payment overdue by {days} day{'s' if days != 1 else ''}"
-    return f"Payment due in {days} day{'s' if days != 1 else ''}"
+    if reminder_type.startswith("overdue"):
+        return f"Payment overdue by {_plural(days)}"
+    return f"Payment due in {_plural(days)}"
 
 
-def send_reminder_email(invoice: Invoice, to: str, reminder_type: str, days: int) -> bool:
-    """`days` = days until due (due_soon) or days overdue (overdue); 0 for due_today."""
+def send_reminder_email(
+    invoice: Invoice, to: str, reminder_type: str, days: int, unsubscribe_url: str
+) -> bool:
+    """`days` = days until due (due_soon) or days overdue (overdue_*); 0 for due_today."""
     ws = invoice.workspace
     _, outstanding = _amounts(invoice)
-    timing = {
-        "due_today": "is due today",
-        "overdue": f"was due on {nice_date(invoice.due_date)} and is now {days} day"
-        f"{'s' if days != 1 else ''} overdue",
-        "due_soon": f"is due in {days} day{'s' if days != 1 else ''}, on "
-        f"{nice_date(invoice.due_date)}",
-    }[reminder_type]
+    if reminder_type == "due_today":
+        timing = "is due today"
+    elif reminder_type.startswith("overdue"):
+        timing = f"was due on {nice_date(invoice.due_date)} and is now {_plural(days)} overdue"
+    else:
+        timing = f"is due in {_plural(days)}, on {nice_date(invoice.due_date)}"
     subject = (
         f"{reminder_subject(reminder_type, days)}: Invoice {invoice.invoice_number or ''} "
         f"from {ws.legal_name or ws.name}"
@@ -97,7 +102,9 @@ def send_reminder_email(invoice: Invoice, to: str, reminder_type: str, days: int
         "party_name": invoice.party.display_name if invoice.party else "",
         "invoice_number": invoice.invoice_number or "",
         "reminder_type": reminder_type,
+        "overdue": reminder_type.startswith("overdue"),
         "timing_text": timing,
+        "unsubscribe_url": unsubscribe_url,
         "details": [
             ("Invoice number", invoice.invoice_number or "—"),
             ("Due date", nice_date(invoice.due_date)),
@@ -106,4 +113,11 @@ def send_reminder_email(invoice: Invoice, to: str, reminder_type: str, days: int
         "portal_url": portal.portal_url(invoice),
     }
     html, text = render_email("payment_reminder", context)
-    return send_email(to, subject, html, text, reply_to=ws.email or None)
+    return send_email(
+        to,
+        subject,
+        html,
+        text,
+        reply_to=ws.email or None,
+        headers={"List-Unsubscribe": f"<{unsubscribe_url}>"},
+    )

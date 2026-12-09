@@ -43,6 +43,7 @@ PARTY_AUDIT_FIELDS = (
     "bank_account_number",
     "notes",
     "is_archived",
+    "reminder_opt_out",
 )
 
 
@@ -75,7 +76,7 @@ class PartyViewSet(
     POST   /api/parties/
     GET    /api/parties/{id}/   + "invoices" (latest 10 confirmed, non-archived) and
                                 "payment_summary" (same invoices)
-    PUT    /api/parties/{id}/   (single-party responses all carry the activity fields)
+    PUT    /api/parties/{id}/   partial update (single-party responses carry the activity fields)
     DELETE /api/parties/{id}/   archives; ?hard=true deletes permanently
     """
 
@@ -138,6 +139,9 @@ class PartyViewSet(
         return self._with_activity(response)
 
     def update(self, request: Request, *args, **kwargs) -> Response:
+        # Partial semantics (Phase 13): fields left out keep their values, so e.g. the
+        # reminder opt-out toggle can send just {"reminder_opt_out": false}.
+        kwargs["partial"] = True
         party = self.get_object()
         before = party_snapshot(party.pk)
         response = super().update(request, *args, **kwargs)

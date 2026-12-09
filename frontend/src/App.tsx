@@ -24,6 +24,8 @@ const EstimateFormPage = lazy(() => import('./pages/estimates/EstimateFormPage')
 const EstimateListPage = lazy(() => import('./pages/estimates/EstimateListPage'))
 const EstimatePortalPage = lazy(() => import('./pages/estimates/EstimatePortalPage'))
 const InvoicePortalPage = lazy(() => import('./pages/invoices/InvoicePortalPage'))
+const ClientPortalPage = lazy(() => import('./pages/portal/ClientPortalPage'))
+const UnsubscribePage = lazy(() => import('./pages/portal/UnsubscribePage'))
 const ItemsPage = lazy(() => import('./pages/items/ItemsPage'))
 const AuditLogPage = lazy(() => import('./pages/settings/AuditLogPage'))
 const CompanyProfilePage = lazy(() => import('./pages/settings/CompanyProfilePage'))
@@ -61,6 +63,8 @@ export default function App() {
         {/* Public: no login, no app shell. */}
         <Route path="/estimate-portal/:token" element={<EstimatePortalPage />} />
         <Route path="/invoice-portal/:token" element={<InvoicePortalPage />} />
+        <Route path="/client-portal/:token" element={<ClientPortalPage />} />
+        <Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />

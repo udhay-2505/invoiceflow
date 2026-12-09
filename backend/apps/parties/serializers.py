@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from uuid import UUID
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.parties import services, validators
@@ -127,6 +128,8 @@ class PartySerializer(serializers.ModelSerializer):
     bank_account_number = serializers.CharField(max_length=40, required=False, allow_blank=True)
     billing_address = serializers.CharField(max_length=1000, required=False, allow_blank=True)
     notes = serializers.CharField(max_length=5000, required=False, allow_blank=True)
+    # App path of the client portal while a link is active (Phase 13); null otherwise.
+    portal_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Party
@@ -144,11 +147,25 @@ class PartySerializer(serializers.ModelSerializer):
             "bank_account_number",
             "notes",
             "is_archived",
+            "reminder_opt_out",
+            "reminder_opt_out_at",
+            "portal_url",
+            "portal_token_created_at",
             "custom_values",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = [
+            "id",
+            "reminder_opt_out_at",
+            "portal_url",
+            "portal_token_created_at",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_portal_url(self, party: Party) -> str | None:
+        return f"/client-portal/{party.portal_token}" if party.portal_token else None
 
     def validate_display_name(self, value: str) -> str:
         value = value.strip()
@@ -241,6 +258,10 @@ class PartySerializer(serializers.ModelSerializer):
 
     def update(self, instance: Party, validated_data: dict) -> Party:
         values = validated_data.pop("custom_values", {})
+        opt_out = validated_data.get("reminder_opt_out")
+        if opt_out is not None and opt_out != instance.reminder_opt_out:
+            # Opt-out date set when reminders stop, cleared when re-subscribed.
+            validated_data["reminder_opt_out_at"] = timezone.now() if opt_out else None
         party = super().update(instance, validated_data)
         services.save_custom_values(party, values, self.context["workspace"])
         return party

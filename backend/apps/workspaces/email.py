@@ -39,6 +39,7 @@ def send_email(
     text_body: str = "",
     *,
     reply_to: str | None = None,
+    headers: dict[str, str] | None = None,
 ) -> bool:
     """Send one email. Returns True on success, False on any failure (logged, never raised)."""
     try:
@@ -48,6 +49,7 @@ def send_email(
             from_email=formataddr((settings.DEFAULT_FROM_NAME, settings.DEFAULT_FROM_EMAIL)),
             to=[to],
             reply_to=[reply_to] if reply_to else None,
+            headers=headers or None,
         )
         message.attach_alternative(html_body, "text/html")
         message.send(fail_silently=False)

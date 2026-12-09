@@ -91,6 +91,12 @@ export interface Party {
   bank_account_number: string
   notes: string
   is_archived: boolean
+  /** Phase 13: automated reminders stopped (by the party's unsubscribe link or by you). */
+  reminder_opt_out: boolean
+  reminder_opt_out_at: string | null
+  /** App path of the active client portal link, or null. */
+  portal_url: string | null
+  portal_token_created_at: string | null
   custom_values: CustomFieldValue[]
   /** Single-party responses only: latest 10 confirmed invoices, newest first. */
   invoices?: PartyInvoice[]
@@ -486,8 +492,26 @@ export interface SendResult {
   sent_at: string
 }
 
-/** Public invoice portal (no internal ids). */
-export interface PortalInvoice {
+/** The sender as a client sees it (Phase 13; no ids). Empty values are null. */
+export interface PortalWorkspace {
+  name: string
+  legal_name: string | null
+  logo_url: string | null
+  email: string | null
+  phone: string | null
+  website: string | null
+  address: string | null
+  gstin: string | null
+}
+
+export interface PortalPayment {
+  payment_date: string
+  amount: string
+  method: PaymentMethod
+}
+
+/** One invoice as the public portals show it (no internal ids). */
+export interface PortalInvoiceDetail {
   invoice_number: string | null
   invoice_date: string | null
   due_date: string | null
@@ -503,8 +527,32 @@ export interface PortalInvoice {
   timing_status: TimingStatus | null
   days_until_due: number | null
   days_overdue: number | null
-  line_items: Omit<InvoiceLineItem, 'id' | 'item_id'>[]
   notes: string
-  business: PortalEstimate['business']
+  line_items: Omit<InvoiceLineItem, 'id' | 'item_id'>[]
+  payments: PortalPayment[]
   pdf_url: string
+}
+
+/** GET /api/invoice-portal/{token}/ */
+export interface PortalInvoice {
+  invoice: PortalInvoiceDetail
+  workspace: PortalWorkspace
+}
+
+/** GET /api/client-portal/{token}/ */
+export interface ClientPortal {
+  party_name: string
+  workspace: PortalWorkspace
+  summary: { total_invoiced: string; total_paid: string; outstanding: string; overdue_count: number }
+  invoices: {
+    invoice_number: string | null
+    invoice_date: string | null
+    due_date: string | null
+    currency: string
+    total: string
+    outstanding: string
+    payment_status: PaymentStatus
+    timing_status: TimingStatus | null
+    portal_url: string
+  }[]
 }

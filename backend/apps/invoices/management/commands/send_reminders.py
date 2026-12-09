@@ -1,16 +1,19 @@
 """python manage.py send_reminders [--dry-run] — daily automated payment reminders.
 
-Run once a day (cron / Task Scheduler). For every workspace it emails the party of each
-confirmed, non-archived RECEIVABLE (incoming) invoice that is unpaid or partially paid
-(status engine), has a due date and a party email, and is:
-    due_soon   0 < days until due <= the workspace's reminder window
-    due_today  due today
-    overdue    past due
-Payables (outgoing invoices) are never reminded: those are bills you owe.
+Run once a day (cron / Task Scheduler). For every workspace it looks at each confirmed,
+non-archived RECEIVABLE (incoming) invoice that is unpaid or partially paid (status engine),
+has a due date and a party with an email address. Payables are never reminded.
 
-Idempotent: an invoice gets at most one reminder per day (the workspace's day), checked
-against ReminderLog under the invoice's row lock, so a second run, even overlapping, sends
-nothing new. A failed send isn't logged, so the next run retries it.
+Cadence (Phase 13): each step is sent at most once per invoice.
+    due_soon     within the workspace's reminder window before the due date
+    due_today    on the due date
+    overdue_1 / overdue_3 / overdue_7 / overdue_14 / overdue_30   days past due
+If the job missed a day, only the latest step reached is sent (no backlog burst); earlier
+missed steps are skipped. Nothing is sent after overdue_30.
+
+Also skipped: parties that unsubscribed (reminder_opt_out), and invoices already reminded
+today. Checks run under the invoice's row lock against ReminderLog, so reruns, even
+overlapping ones, send nothing new. A failed send isn't logged, so the next run retries it.
 """
 
 from __future__ import annotations
@@ -26,20 +29,27 @@ from apps.invoices import portal
 from apps.invoices.emails import send_reminder_email
 from apps.invoices.models import Invoice, ReminderLog
 from apps.invoices.services import annotate_status, workspace_today
+from apps.parties.links import unsubscribe_url
 from apps.workspaces.audit import log_action
 from apps.workspaces.models import Workspace
 
+OVERDUE_STEPS = (1, 3, 7, 14, 30)
 
-def reminder_type_for(days_until_due: int) -> str:
-    if days_until_due < 0:
-        return ReminderLog.ReminderType.OVERDUE
+
+def reminder_type_for(days_until_due: int, window: int) -> str | None:
+    """The cadence step for an invoice due in `days_until_due` days (negative = overdue)."""
+    if days_until_due > window:
+        return None
+    if days_until_due > 0:
+        return ReminderLog.ReminderType.DUE_SOON
     if days_until_due == 0:
         return ReminderLog.ReminderType.DUE_TODAY
-    return ReminderLog.ReminderType.DUE_SOON
+    reached = [step for step in OVERDUE_STEPS if step <= -days_until_due]
+    return f"overdue_{reached[-1]}" if reached else None
 
 
 class Command(BaseCommand):
-    help = "Email payment reminders for due-soon, due-today and overdue receivables (daily)."
+    help = "Email payment reminders for receivables on a due-soon / due / overdue cadence."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -48,13 +58,12 @@ class Command(BaseCommand):
             help="Print what would be sent; send nothing and change nothing.",
         )
 
-    def mark(self, ok: bool) -> str:
-        symbol = "✓" if ok else "-"
+    def tick(self) -> str:
         try:
-            symbol.encode(sys.stdout.encoding or "utf-8")
+            "✓".encode(sys.stdout.encoding or "utf-8")
+            return "✓"
         except (LookupError, UnicodeEncodeError):
-            symbol = "[ok]" if ok else "-"
-        return symbol
+            return "[ok]"
 
     def handle(self, *args, dry_run: bool = False, **options):
         workspaces = list(Workspace.objects.order_by("name"))
@@ -90,12 +99,20 @@ class Command(BaseCommand):
             .order_by("due_date", "invoice_number")
         )
 
+    def _skip(self, totals: dict, number: str, reason: str) -> None:
+        totals["skipped"] += 1
+        self.stdout.write(f"  - Skipped {number}: {reason}")
+
     def _workspace(self, workspace: Workspace, dry_run: bool, totals: dict) -> None:
         today = workspace_today(workspace)
         tz = ZoneInfo(workspace.timezone)
         day_start = datetime.combine(today, time.min, tzinfo=tz)
         day_end = day_start + timedelta(days=1)
-        invoices = self._candidates(workspace, today)
+        invoices = [
+            invoice
+            for invoice in self._candidates(workspace, today)
+            if reminder_type_for((invoice.due_date - today).days, workspace.reminder_window_days)
+        ]
         if not invoices:
             return
         self.stdout.write(f'Workspace "{workspace.name}": {len(invoices)} invoices need reminders')
@@ -103,29 +120,34 @@ class Command(BaseCommand):
         for candidate in invoices:
             number = candidate.invoice_number or "(no number)"
             days = (candidate.due_date - today).days
-            kind = reminder_type_for(days)
+            kind = reminder_type_for(days, workspace.reminder_window_days)
             to = candidate.party.email.strip()
+            if candidate.party.reminder_opt_out:
+                self._skip(totals, number, "party opted out of reminders")
+                continue
             with transaction.atomic():
                 invoice = (
                     Invoice.objects.select_for_update(of=("self",))
                     .select_related("party", "workspace")
                     .get(pk=candidate.pk)
                 )
-                already = ReminderLog.objects.filter(
-                    invoice=invoice, sent_at__gte=day_start, sent_at__lt=day_end
-                ).exists()
-                if already:
-                    totals["skipped"] += 1
-                    self.stdout.write(f"  - Skipped {number}: already reminded today")
+                logs = ReminderLog.objects.filter(invoice=invoice)
+                if logs.filter(reminder_type=kind).exists():
+                    self._skip(totals, number, f"{kind} already sent")
+                    continue
+                if logs.filter(sent_at__gte=day_start, sent_at__lt=day_end).exists():
+                    self._skip(totals, number, "already reminded today")
                     continue
                 if dry_run:
                     totals["sent"] += 1
                     self.stdout.write(
-                        f"  {self.mark(True)} Would send {kind} reminder for {number} to {to}"
+                        f"  {self.tick()} Would send {kind} reminder for {number} to {to}"
                     )
                     continue
                 portal.ensure_share_token(invoice)
-                ok = send_reminder_email(invoice, to, kind, abs(days))
+                ok = send_reminder_email(
+                    invoice, to, kind, abs(days), unsubscribe_url(invoice.party)
+                )
                 if not ok:
                     totals["failed"] += 1
                     self.stdout.write(
@@ -144,5 +166,5 @@ class Command(BaseCommand):
             )
             totals["sent"] += 1
             self.stdout.write(
-                self.style.SUCCESS(f"  {self.mark(True)} Sent {kind} reminder for {number} to {to}")
+                self.style.SUCCESS(f"  {self.tick()} Sent {kind} reminder for {number} to {to}")
             )

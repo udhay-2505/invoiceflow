@@ -257,14 +257,14 @@ class TestReminders:
         types = dict(ReminderLog.objects.values_list("invoice_id", "reminder_type"))
         assert types == {
             Invoice.objects.get(pk=soon["id"]).pk: "due_soon",
-            Invoice.objects.get(pk=late["id"]).pk: "overdue",
+            Invoice.objects.get(pk=late["id"]).pk: "overdue_3",  # 5 days late: latest step reached
             Invoice.objects.get(pk=today["id"]).pk: "due_today",
         }
         assert "Total sent: 3, skipped: 0, failed: 0" in output
-        assert "Sent overdue reminder for L-1 to ap@zenith.example" in output
+        assert "Sent overdue_3 reminder for L-1 to ap@zenith.example" in output
         log = auth_client.get(f"/api/invoices/{late['id']}/email-log/").json()["data"]
         assert [(e["kind"], e["reminder_type"], e["actor_name"]) for e in log] == [
-            ("reminder", "overdue", "Automatic")
+            ("reminder", "overdue_3", "Automatic")
         ]
 
     def test_outside_window_is_not_reminded(self, customer, make_confirmed_invoice):
@@ -277,7 +277,7 @@ class TestReminders:
         self.run()
         output = self.run()
         assert len(mail.outbox) == 1 and ReminderLog.objects.count() == 1
-        assert "already reminded today" in output and "Total sent: 0, skipped: 1" in output
+        assert "due_soon already sent" in output and "Total sent: 0, skipped: 1" in output
 
     def test_skips_no_email_paid_pending_archived_and_payables(
         self, auth_client, party, customer, make_confirmed_invoice, upload
@@ -333,7 +333,7 @@ class TestInvoicePortal:
         pay(auth_client, invoice["id"], "250.00")
         response = api_client.get(f"/api/invoice-portal/{token}/")
         assert response.status_code == 200
-        data = response.json()["data"]
+        data = response.json()["data"]["invoice"]
         assert (data["invoice_number"], data["total"], data["outstanding"]) == (
             "P-1",
             "1000.00",

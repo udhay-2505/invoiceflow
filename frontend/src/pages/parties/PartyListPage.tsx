@@ -4,6 +4,8 @@ import { errorMessage } from '../../api/client'
 import { useCustomTypes, useParties } from '../../hooks/useParties'
 import type { PartyType } from '../../types/api'
 import { partyTypeLabel } from './labels'
+import { ActionsMenu } from '../../components/shared/ActionsMenu'
+import { Toast } from '../../components/shared/Toast'
 
 const PAGE_SIZE = 20
 
@@ -15,6 +17,17 @@ const TYPE_TABS: { value: '' | PartyType; label: string }[] = [
 ]
 
 export default function PartyListPage() {
+  const [toast, setToast] = useState<string | null>(null)
+  const dismissToast = useCallback(() => setToast(null), [])
+  const copyLink = async (path: string) => {
+    const url = `${window.location.origin}${path}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setToast('Portal link copied to the clipboard.')
+    } catch {
+      setToast(`Copy failed. The link is: ${url}`)
+    }
+  }
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const type = (params.get('type') ?? '') as '' | PartyType
@@ -142,7 +155,7 @@ export default function PartyListPage() {
       ) : (
         <>
           <div className="table-wrap" style={{ opacity: isPlaceholderData ? 0.6 : 1 }}>
-            <table className="table">
+            <table className="table parties-table">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -150,6 +163,10 @@ export default function PartyListPage() {
                   <th className="hide-sm">Contact</th>
                   <th className="hide-sm">Email</th>
                   <th className="hide-sm">Phone</th>
+                  <th>Portal</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -178,6 +195,24 @@ export default function PartyListPage() {
                     <td className="hide-sm">{party.contact_person || '—'}</td>
                     <td className="hide-sm">{party.email || '—'}</td>
                     <td className="hide-sm">{party.phone || '—'}</td>
+                    <td>
+                      {party.portal_url ? (
+                        <span className="badge status-paid">Active</span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td className="row-actions-cell" onClick={(e) => e.stopPropagation()}>
+                      <ActionsMenu
+                        label={party.display_name}
+                        actions={[
+                          { key: 'view', label: 'View', onSelect: () => navigate(`/parties/${party.id}`) },
+                          ...(party.portal_url
+                            ? [{ key: 'copy', label: 'Copy Portal Link', onSelect: () => copyLink(party.portal_url!) }]
+                            : []),
+                        ]}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -207,6 +242,7 @@ export default function PartyListPage() {
           </div>
         </>
       )}
+      {toast && <Toast message={toast} tone="success" onDismiss={dismissToast} />}
     </>
   )
 }

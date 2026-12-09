@@ -10,4 +10,5 @@ If you've already paid, thank you, and please ignore this reminder.
 
 --
 You received this because you are listed as a contact.{% if business.email %} Questions? Write to {{ business.email }}.{% endif %}
+Don't want payment reminders? Unsubscribe: {{ unsubscribe_url }}
 {% endautoescape %}

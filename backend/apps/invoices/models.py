@@ -166,14 +166,19 @@ class InvoiceLineItem(models.Model):
 class ReminderLog(models.Model):
     """One automated payment reminder email (python manage.py send_reminders).
 
-    At most one per invoice per day (in the workspace's timezone): the command checks this
-    table before sending, so running it twice on the same day sends nothing new.
+    Each reminder_type is sent at most once per invoice (and at most one reminder per invoice
+    per day): the command checks this table before sending, so reruns send nothing new.
     """
 
     class ReminderType(models.TextChoices):
+        # Phase 13 cadence: each is sent at most once per invoice.
         DUE_SOON = "due_soon", "Due soon"
         DUE_TODAY = "due_today", "Due today"
-        OVERDUE = "overdue", "Overdue"
+        OVERDUE_1 = "overdue_1", "1 day overdue"
+        OVERDUE_3 = "overdue_3", "3 days overdue"
+        OVERDUE_7 = "overdue_7", "7 days overdue"
+        OVERDUE_14 = "overdue_14", "14 days overdue"
+        OVERDUE_30 = "overdue_30", "30 days overdue"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="reminders")
@@ -185,7 +190,10 @@ class ReminderLog(models.Model):
     class Meta:
         db_table = "reminder_logs"
         ordering = ["-sent_at"]
-        indexes = [models.Index(fields=["invoice", "sent_at"])]
+        indexes = [
+            models.Index(fields=["invoice", "sent_at"]),
+            models.Index(fields=["invoice", "reminder_type"]),
+        ]
 
     def __str__(self) -> str:
         return f"{self.reminder_type} reminder for {self.invoice_id}"

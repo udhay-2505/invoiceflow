@@ -1,9 +1,10 @@
 {% extends "email/_base.html" %}
 {% block content %}
 <p style="margin:0 0 12px 0;">Hello{% if party_name %} {{ party_name }}{% endif %},</p>
-<p style="margin:0 0 12px 0;">This is a friendly reminder that invoice <strong>{{ invoice_number }}</strong> from {{ business.name }} <strong style="color:{% if reminder_type == 'overdue' %}#b91c1c{% else %}#0f172a{% endif %};">{{ timing_text }}</strong>.</p>
+<p style="margin:0 0 12px 0;">This is a friendly reminder that invoice <strong>{{ invoice_number }}</strong> from {{ business.name }} <strong style="color:{% if overdue %}#b91c1c{% else %}#0f172a{% endif %};">{{ timing_text }}</strong>.</p>
 {% include "email/_details.html" with rows=details %}
 {% if portal_url %}{% include "email/_button.html" with url=portal_url label="View Invoice" %}
 <p style="margin:0;font-size:12px;color:#64748b;">Or open this link: <a href="{{ portal_url }}" style="color:#2563eb;">{{ portal_url }}</a></p>{% endif %}
 <p style="margin:16px 0 0 0;font-size:13px;color:#64748b;">If you've already paid, thank you, and please ignore this reminder.</p>
 {% endblock %}
+{% block footer %}You received this because you are listed as a contact.{% if business.email %} Questions? Reply to this email or write to {{ business.email }}.{% endif %}<br>Don't want payment reminders? <a href="{{ unsubscribe_url }}" style="color:#64748b;">Unsubscribe</a>.{% endblock %}

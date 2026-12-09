@@ -94,6 +94,12 @@ class Party(models.Model):
     bank_account_number = models.CharField(max_length=50, blank=True)
     notes = models.TextField(blank=True)
     is_archived = models.BooleanField(default=False)
+    # Phase 13: automated payment reminders opt-out (set via the email's unsubscribe link or
+    # by the workspace), and the signed client-portal link (cleared to revoke).
+    reminder_opt_out = models.BooleanField(default=False)
+    reminder_opt_out_at = models.DateTimeField(null=True, blank=True)
+    portal_token = models.CharField(max_length=500, blank=True, default="")
+    portal_token_created_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

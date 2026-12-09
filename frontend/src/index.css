@@ -2523,3 +2523,244 @@ th.num .th-sort {
 .page-loading {
   padding: 1.5rem;
 }
+
+/* --- Phase 13: client portal, opt-out ------------------------------------------------ */
+
+.parties-table tbody tr:hover .row-menu-trigger,
+.parties-table tbody tr:focus-within .row-menu-trigger {
+  opacity: 1;
+}
+
+.portal-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.portal-link-row input {
+  flex: 1;
+  min-width: 12rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+  cursor: pointer;
+}
+
+.switch-row input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: #2563eb;
+}
+
+/* Portal pages */
+.portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.portal-brand .portal-logo {
+  margin: 0;
+}
+
+.portal-doc-label {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.portal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.portal-summary-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.portal-summary-title h1 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.portal-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  margin: 0.75rem 0 0;
+}
+
+.portal-facts dt {
+  font-size: 0.75rem;
+  opacity: 0.65;
+}
+
+.portal-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.portal-amount-list {
+  justify-content: flex-end;
+}
+
+.portal-amounts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  text-align: right;
+}
+
+.portal-amounts > div:first-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.portal-total {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-due-pending {
+  background: color-mix(in srgb, #ea580c 12%, transparent);
+}
+
+.portal-welcome {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.portal-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.portal-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.portal-stat span {
+  font-size: 0.8125rem;
+  opacity: 0.7;
+}
+
+.portal-stat strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-stat-due {
+  background: color-mix(in srgb, #ea580c 10%, transparent);
+}
+
+.portal-stat-overdue {
+  background: color-mix(in srgb, #dc2626 10%, transparent);
+}
+
+.portal-contact {
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 0.875rem;
+}
+
+.portal-contact p {
+  margin: 0.25rem 0 0;
+}
+
+.portal-card-narrow {
+  max-width: 34rem;
+}
+
+@media (max-width: 640px) {
+  .portal-amounts {
+    align-items: flex-start;
+    text-align: left;
+    width: 100%;
+  }
+}
+
+.portal-invoice-cards {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 640px) {
+  .portal-invoices-wrap {
+    display: none;
+  }
+  .portal-invoice-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+}
+
+.portal-invoice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+  text-decoration: none;
+}
+
+.portal-invoice-card:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.portal-invoice-card-top,
+.portal-invoice-card-amounts {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.portal-invoice-card-amounts {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.portal-invoice-card-due {
+  color: #c2410c;
+}
+
+.portal-invoice-card-view {
+  color: #2563eb;
+  font-size: 0.875rem;
+}

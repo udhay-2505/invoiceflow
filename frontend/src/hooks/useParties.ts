@@ -6,6 +6,10 @@ import {
   listCustomTypes,
   listParties,
   updateParty,
+  generatePortalLink,
+  revokePortalLink,
+  getClientPortal,
+  unsubscribe,
   type PartyInput,
   type PartyListParams,
 } from '../api/parties'
@@ -76,5 +80,45 @@ export function useDeleteParty() {
       queryClient.invalidateQueries({ queryKey: [...PARTIES_KEY, 'list'] })
       queryClient.invalidateQueries({ queryKey: [...PARTIES_KEY, 'custom-types'] })
     },
+  })
+}
+
+/** Generate/regenerate or revoke a party's client portal link. */
+export function usePortalLink(partyId: string) {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: PARTIES_KEY })
+  const generate = useMutation({ mutationFn: () => generatePortalLink(partyId), onSuccess: refresh })
+  const revoke = useMutation({ mutationFn: () => revokePortalLink(partyId), onSuccess: refresh })
+  return { generate, revoke }
+}
+
+/** Turn automated payment reminders on/off for a party. */
+export function useReminderOptOut(partyId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (optOut: boolean) => updateParty(partyId, { reminder_opt_out: optOut }),
+    onSuccess: (party) => {
+      queryClient.setQueryData([...PARTIES_KEY, 'detail', partyId], party)
+      queryClient.invalidateQueries({ queryKey: [...PARTIES_KEY, 'list'] })
+    },
+  })
+}
+
+export function useClientPortal(token: string | undefined) {
+  return useQuery({
+    queryKey: ['client-portal', token],
+    queryFn: () => getClientPortal(token!),
+    enabled: !!token,
+    retry: false,
+  })
+}
+
+export function useUnsubscribe(token: string | undefined) {
+  return useQuery({
+    queryKey: ['unsubscribe', token],
+    queryFn: () => unsubscribe(token!),
+    enabled: !!token,
+    retry: false,
+    staleTime: Infinity,
   })
 }

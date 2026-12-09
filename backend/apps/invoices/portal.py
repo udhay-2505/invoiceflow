@@ -51,7 +51,7 @@ def invoice_for_token(token: str) -> Invoice:
         raise InvalidInvoiceToken() from exc
     invoice = (
         Invoice.objects.select_related("workspace", "party")
-        .prefetch_related("line_items")
+        .prefetch_related("line_items", "payments")
         .filter(pk=invoice_id, review_status=Invoice.ReviewStatus.CONFIRMED)
         .first()
     )
@@ -60,15 +60,38 @@ def invoice_for_token(token: str) -> Invoice:
     return invoice
 
 
-def payload(invoice: Invoice) -> dict:
-    ws = invoice.workspace
-    status = status_for(invoice, ws)
+def workspace_public(ws, logo: str | None) -> dict:
+    """The sender as a client may see it (no ids). Empty values are null."""
+    return {
+        "name": ws.name,
+        "legal_name": ws.legal_name or None,
+        "logo_url": logo,
+        "email": ws.email or None,
+        "phone": ws.phone or None,
+        "website": ws.website or None,
+        "address": ", ".join(ws.address_lines) or None,
+        "gstin": ws.gstin or None,
+    }
+
+
+def invoice_public(invoice: Invoice) -> dict:
+    """One invoice for the portal: amounts as decimal strings, status from the engine,
+    payment history (date, amount, method). Never ids, references or notes on payments."""
+    status = status_for(invoice, invoice.workspace)
     lines = []
     for line in invoice.line_items.all():
         data = line_item_payload(line)
         data.pop("id")
         data.pop("item_id")
         lines.append(data)
+    payments = [
+        {
+            "payment_date": payment.payment_date.isoformat(),
+            "amount": paise_to_str(payment.amount_paise),
+            "method": payment.method,
+        }
+        for payment in invoice.payments.order_by("payment_date", "created_at")
+    ]
     return {
         "invoice_number": invoice.invoice_number,
         "invoice_date": invoice.invoice_date.isoformat() if invoice.invoice_date else None,
@@ -85,18 +108,16 @@ def payload(invoice: Invoice) -> dict:
         "timing_status": status.timing_status if status else None,
         "days_until_due": status.days_until_due if status else None,
         "days_overdue": status.days_overdue if status else None,
-        "line_items": lines,
         "notes": invoice.description,
-        "business": {
-            "name": ws.name,
-            "legal_name": ws.legal_name,
-            "address": ws.full_address,
-            "gstin": ws.gstin,
-            "pan": ws.pan,
-            "phone": ws.phone,
-            "email": ws.email,
-            "website": ws.website,
-            "logo_url": logo_url(invoice),
-        },
+        "line_items": lines,
+        "payments": payments,
         "pdf_url": f"/api/invoice-portal/{invoice.share_token}/pdf/",
+    }
+
+
+def payload(invoice: Invoice) -> dict:
+    """GET /api/invoice-portal/{token}/ (Phase 13 shape): {"invoice": …, "workspace": …}."""
+    return {
+        "invoice": invoice_public(invoice),
+        "workspace": workspace_public(invoice.workspace, logo_url(invoice)),
     }

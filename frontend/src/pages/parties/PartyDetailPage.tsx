@@ -8,6 +8,8 @@ import { formatINRFromDecimal } from '../../utils/money'
 import { DirectionBadge, PaymentStatusBadge, TimingStatusBadge } from '../invoices/components'
 import { formatAmount } from '../invoices/format'
 import { partyTypeLabel } from './labels'
+import { ClientPortalCard } from './ClientPortalCard'
+import { ReminderOptOutCard } from './ReminderOptOutCard'
 
 /** Display text for a stored custom value; '' when unset (Field shows a dash). */
 function formatCustomValue(definition: CustomFieldDefinition, value: string): string {
@@ -128,6 +130,9 @@ export default function PartyDetailPage() {
             </dl>
           )}
         </section>
+
+        <ClientPortalCard partyId={party.id} />
+        <ReminderOptOutCard party={party} />
 
         <section className="card card-wide" aria-labelledby="party-invoices">
           <div className="section-header">

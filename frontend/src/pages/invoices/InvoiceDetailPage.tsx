@@ -9,6 +9,7 @@ import { formatDate } from '../../utils/dates'
 import { formatINR } from '../../utils/money'
 import { DirectionBadge, DocumentViewer, PaymentStatusBadge, TimingStatusBadge } from './components'
 import { DIRECTION_LABELS, dueHint, formatAmount } from './format'
+import { ClientPortalCard } from '../parties/ClientPortalCard'
 import { EmailHistory, SendInvoiceButton } from './InvoiceEmail'
 import { InvoiceForm } from './InvoiceForm'
 import { InvoiceLifecycleActions } from './InvoiceLifecycleActions'
@@ -312,6 +313,9 @@ export default function InvoiceDetailPage() {
 
           {!pending && <PaymentsSection invoice={invoice} readOnly={invoice.is_archived} />}
           {!pending && <EmailHistory invoice={invoice} />}
+          {!pending && invoice.party && invoice.direction === 'incoming' && (
+            <ClientPortalCard partyId={invoice.party.id} compact />
+          )}
         </div>
         )}
         </>
