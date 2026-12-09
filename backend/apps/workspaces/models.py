@@ -60,12 +60,13 @@ class Workspace(models.Model):
         city_line = ", ".join(part for part in (self.city, self.state) if part)
         if self.pincode:
             city_line = f"{city_line} {self.pincode}".strip()
-        country = "India" if self.country.strip().upper() in ("IN", "INDIA") else self.country
-        return [
-            line
-            for line in (self.address_line1, self.address_line2, city_line, country)
-            if line and line.strip()
+        lines = [
+            line for line in (self.address_line1, self.address_line2, city_line) if line.strip()
         ]
+        if not lines:
+            return []  # the country alone (it defaults to IN) isn't an address
+        country = "India" if self.country.strip().upper() in ("IN", "INDIA") else self.country
+        return [*lines, country] if country.strip() else lines
 
     @property
     def full_address(self) -> str:

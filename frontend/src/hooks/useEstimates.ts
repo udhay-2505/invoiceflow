@@ -10,6 +10,7 @@ import {
   markEstimate,
   markEstimateSent,
   respondToEstimate,
+  sendEstimateEmail,
   updateEstimate,
   type EstimateInput,
   type EstimateListParams,
@@ -117,5 +118,16 @@ export function useRespondToEstimate(token: string) {
     mutationFn: ({ action, message }: { action: 'accept' | 'reject'; message: string }) =>
       respondToEstimate(token, action, message),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['estimate-portal', token] }),
+  })
+}
+
+export function useSendEstimateEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => sendEstimateEmail(id),
+    onSuccess: (_result, id) => {
+      queryClient.invalidateQueries({ queryKey: [...ESTIMATES_KEY, 'detail', id] })
+      queryClient.invalidateQueries({ queryKey: [...ESTIMATES_KEY, 'list'] })
+    },
   })
 }

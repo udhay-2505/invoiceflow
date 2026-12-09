@@ -365,3 +365,10 @@ class TestBrandedPdfs:
         logo = api_client.get(f"/api/estimate-portal/{token}/logo/")
         assert logo.status_code == 200 and logo["Content-Type"] == "image/jpeg"
         assert api_client.get("/api/estimate-portal/bad-token/logo/").status_code == 410
+
+
+def test_country_alone_is_not_an_address(user):
+    ws = Workspace.objects.get(pk=user.profile.workspace.pk)
+    assert ws.country == "IN" and ws.full_address == ""
+    ws.city = "Pune"
+    assert ws.full_address == "Pune\nIndia"

@@ -10,6 +10,7 @@ import {
   useEstimate,
   useMarkEstimate,
   useMarkEstimateSent,
+  useSendEstimateEmail,
 } from '../../hooks/useEstimates'
 import { formatDate } from '../../utils/dates'
 import { EstimateLinesTable, EstimateStatusBadge } from './components'
@@ -37,7 +38,8 @@ export default function EstimateDetailPage() {
   const mark = useMarkEstimate()
   const convert = useConvertEstimate()
   const remove = useDeleteEstimate()
-  const [confirm, setConfirm] = useState<'convert' | 'delete' | null>(null)
+  const sendEmail = useSendEstimateEmail()
+  const [confirm, setConfirm] = useState<'convert' | 'delete' | 'email' | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const dismissToast = useCallback(() => setToast(null), [])
@@ -47,7 +49,9 @@ export default function EstimateDetailPage() {
 
   const status = estimate.status
   const shareLink = estimate.share_url ? `${window.location.origin}${estimate.share_url}` : null
-  const busy = send.isPending || mark.isPending || convert.isPending || remove.isPending
+  const busy = send.isPending || mark.isPending || convert.isPending || remove.isPending || sendEmail.isPending
+  const partyEmail = estimate.party?.email?.trim() ?? ''
+  const canEmail = status === 'draft' || status === 'sent' || status === 'accepted'
 
   const run = async (work: () => Promise<unknown>, success?: string) => {
     setActionError(null)
@@ -107,6 +111,21 @@ export default function EstimateDetailPage() {
             >
               Send
             </button>
+          )}
+          {canEmail && (
+            <span title={partyEmail ? undefined : 'Add an email to this party first'}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy || !partyEmail}
+                onClick={() => {
+                  sendEmail.reset()
+                  setConfirm('email')
+                }}
+              >
+                Send by Email
+              </button>
+            </span>
           )}
           {CAN.accept(status) && (
             <button
@@ -254,6 +273,41 @@ export default function EstimateDetailPage() {
               }}
             >
               Convert
+            </button>
+          </div>
+        </Modal>
+      )}
+      {confirm === 'email' && (
+        <Modal title="Send estimate by email?" onClose={() => setConfirm(null)} closeDisabled={busy}>
+          <p>
+            Send estimate {estimate.estimate_number} to <strong>{partyEmail}</strong>? They'll get a link to view,
+            accept or decline it (valid for 30 days).
+            {status === 'draft' && ' The estimate will be marked as sent.'}
+          </p>
+          {sendEmail.error && (
+            <p className="form-error" role="alert">
+              {errorMessage(sendEmail.error)}
+            </p>
+          )}
+          <div className="form-actions">
+            <button type="button" className="btn-secondary" onClick={() => setConfirm(null)} disabled={busy}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={async () => {
+                try {
+                  const result = await sendEmail.mutateAsync(estimate.id)
+                  setConfirm(null)
+                  setToast(`Estimate sent to ${result.sent_to}`)
+                } catch {
+                  /* shown in the dialog */
+                }
+              }}
+            >
+              {sendEmail.isPending ? 'Sending…' : 'Send'}
             </button>
           </div>
         </Modal>

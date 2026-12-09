@@ -152,7 +152,9 @@ export interface Invoice {
   is_duplicate_flag: boolean
   /** Hidden from the main list; confirmed invoices only. */
   is_archived: boolean
-  party: { id: string; display_name: string } | null
+  /** When the invoice was last emailed to the party (Phase 12). */
+  email_sent_at: string | null
+  party: { id: string; display_name: string; email: string } | null
   documents: InvoiceDocument[]
   payment_status: PaymentStatus | null
   timing_status: TimingStatus | null
@@ -373,7 +375,7 @@ export type EstimateStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expir
 export interface EstimateListRow {
   id: string
   estimate_number: string
-  party: { id: string; display_name: string } | null
+  party: { id: string; display_name: string; email: string } | null
   estimate_date: string
   valid_until: string | null
   currency: string
@@ -467,4 +469,42 @@ export interface TaxRate {
   is_active: boolean
   created_at: string
   updated_at: string
+}
+
+/** GET /api/invoices/{id}/email-log/ */
+export interface EmailLogEntry {
+  kind: 'invoice' | 'reminder'
+  reminder_type: 'due_soon' | 'due_today' | 'overdue' | null
+  to: string | null
+  /** "Automatic" for scheduled reminders. */
+  actor_name: string
+  created_at: string
+}
+
+export interface SendResult {
+  sent_to: string
+  sent_at: string
+}
+
+/** Public invoice portal (no internal ids). */
+export interface PortalInvoice {
+  invoice_number: string | null
+  invoice_date: string | null
+  due_date: string | null
+  currency: string
+  party_name: string | null
+  subtotal: string | null
+  discount: string | null
+  tax_amount: string | null
+  total: string | null
+  amount_paid: string
+  outstanding: string | null
+  payment_status: PaymentStatus | null
+  timing_status: TimingStatus | null
+  days_until_due: number | null
+  days_overdue: number | null
+  line_items: Omit<InvoiceLineItem, 'id' | 'item_id'>[]
+  notes: string
+  business: PortalEstimate['business']
+  pdf_url: string
 }

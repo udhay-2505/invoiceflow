@@ -9,6 +9,7 @@ import { formatDate } from '../../utils/dates'
 import { formatINR } from '../../utils/money'
 import { DirectionBadge, DocumentViewer, PaymentStatusBadge, TimingStatusBadge } from './components'
 import { DIRECTION_LABELS, dueHint, formatAmount } from './format'
+import { EmailHistory, SendInvoiceButton } from './InvoiceEmail'
 import { InvoiceForm } from './InvoiceForm'
 import { InvoiceLifecycleActions } from './InvoiceLifecycleActions'
 import { LineItemsSection } from './LineItemsSection'
@@ -109,6 +110,7 @@ export default function InvoiceDetailPage() {
                     Edit
                   </button>
                 )}
+                <SendInvoiceButton invoice={invoice} />
                 <button
                   type="button"
                   className="btn-secondary"
@@ -268,6 +270,16 @@ export default function InvoiceDetailPage() {
               <Field label="Due date" value={formatDate(invoice.due_date)} />
               <Field label="Currency" value={invoice.currency} />
               <Field label="Description" value={invoice.description} />
+              {!pending && (
+                <Field
+                  label="Last emailed"
+                  value={
+                    invoice.email_sent_at
+                      ? new Date(invoice.email_sent_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                      : null
+                  }
+                />
+              )}
             </dl>
           </section>
 
@@ -299,6 +311,7 @@ export default function InvoiceDetailPage() {
           )}
 
           {!pending && <PaymentsSection invoice={invoice} readOnly={invoice.is_archived} />}
+          {!pending && <EmailHistory invoice={invoice} />}
         </div>
         )}
         </>

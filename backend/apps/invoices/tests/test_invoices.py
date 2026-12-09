@@ -76,7 +76,11 @@ class TestList:
             "100.00",
             "1000.00",
         )
-        assert item["party"] == {"id": str(party.id), "display_name": "Sharma Textiles"}
+        assert item["party"] == {
+            "id": str(party.id),
+            "display_name": "Sharma Textiles",
+            "email": "",
+        }
         assert item["documents"][0]["original_filename"] == "invoice.pdf"
         assert (
             item["documents"][0]["file_url"] == f"/api/documents/{item['documents'][0]['id']}/file/"

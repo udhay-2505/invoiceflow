@@ -31,7 +31,7 @@ def hash_token(token: str) -> str:
 def request_password_reset(email: str) -> None:
     """Issue a reset token if the email belongs to an active user.
 
-    MVP: the reset link is logged to the console instead of emailed. The caller always
+    The link is emailed (Phase 12) and, in DEBUG only, also logged. The caller always
     gets the same response, so this never reveals whether an account exists.
     """
     user = User.objects.filter(email__iexact=email, is_active=True).first()
@@ -47,7 +47,35 @@ def request_password_reset(email: str) -> None:
         expires_at=timezone.now() + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT),
     )
     link = f"{settings.FRONTEND_URL}/reset-password?token={token}"
-    logger.info("Password reset link for user %s: %s", user.id, link)
+    send_password_reset_email(user.email, link)
+    if settings.DEBUG:
+        # Dev convenience (console). Never in production: the link is a credential.
+        logger.info("Password reset link for user %s: %s", user.id, link)
+    else:
+        logger.info("Password reset email requested for user %s", user.id)
+
+
+def _expires_in(seconds: int) -> str:
+    if seconds % 3600 == 0:
+        hours = seconds // 3600
+        return f"{hours} hour{'s' if hours != 1 else ''}"
+    minutes = max(1, seconds // 60)
+    return f"{minutes} minute{'s' if minutes != 1 else ''}"
+
+
+def send_password_reset_email(to: str, link: str) -> bool:
+    """InvoiceFlow-branded reset email. A failure is logged, never surfaced: the API answers
+    the same either way so it never reveals whether an account exists."""
+    from apps.workspaces.email import render_email, send_email
+
+    context = {
+        "subject": "Reset your InvoiceFlow password",
+        "business": {"name": "InvoiceFlow", "logo_url": None, "email": ""},
+        "reset_url": link,
+        "expires_in": _expires_in(settings.PASSWORD_RESET_TIMEOUT),
+    }
+    html, text = render_email("password_reset", context)
+    return send_email(to, context["subject"], html, text)
 
 
 class InvalidResetToken(Exception):

@@ -176,6 +176,7 @@ export default function PartyFormPage() {
     shouldFocusError: true,
   })
   const partyType = useWatch({ control, name: 'type' })
+  const emailValue = useWatch({ control, name: 'email' })
 
   useEffect(() => {
     if (partyQuery.data) reset(toFormValues(partyQuery.data))
@@ -246,6 +247,7 @@ export default function PartyFormPage() {
     label: string,
     validate: Validator | Record<string, Validator>,
     props: InputHTMLAttributes<HTMLInputElement> = {},
+    hint?: string,
   ) => (
     <label className="field">
       <span>{label}</span>
@@ -255,6 +257,7 @@ export default function PartyFormPage() {
         {...register(name, { validate } as RegisterOptions<FormValues, StandardField>)}
       />
       <ErrorText error={errors[name]} id={`${name}-error`} />
+      {hint && !errors[name] && <small className="field-nudge">{hint}</small>}
     </label>
   )
 
@@ -341,6 +344,7 @@ export default function PartyFormPage() {
               'Email',
               { format: validateEmail, length: maxLength(255) },
               { type: 'email', autoComplete: 'email', placeholder: 'accounts@example.com' },
+              (emailValue ?? '').trim() ? undefined : 'Add an email to send invoices directly.',
             )}
             {textField(
               'phone',

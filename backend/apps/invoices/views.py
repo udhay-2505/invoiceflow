@@ -4,6 +4,7 @@ import re
 
 from django.db import transaction
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
@@ -12,7 +13,9 @@ from rest_framework.response import Response
 
 from apps.extraction import services as extraction_services
 from apps.invoices import line_items as line_item_service
+from apps.invoices import portal as invoice_portal
 from apps.invoices import services
+from apps.invoices.emails import send_invoice_email
 from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
 from apps.invoices.numbering import generate_invoice_number, preview_invoice_number
@@ -26,6 +29,7 @@ from apps.invoices.serializers import (
 from apps.payments.services import paid_total
 from apps.workspaces.audit import diff, log_action
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
+from apps.workspaces.models import AuditLog
 from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.pagination import StandardPagination
@@ -110,6 +114,8 @@ class InvoiceViewSet(
     POST   /api/invoices/manual/        create a confirmed invoice from line items (Phase 9)
     GET    /api/invoices/next-number/?direction=   preview the next auto-generated number
     GET    /api/invoices/{id}/pdf/      branded PDF ("TAX INVOICE" / "BILL"); confirmed only
+    POST   /api/invoices/{id}/send/     email the invoice (portal link) to the party (Phase 12)
+    GET    /api/invoices/{id}/email-log/  invoice emails and automated reminders sent
     PUT    /api/invoices/{id}/line-items/  replace the lines and recompute the totals; 405
                                         while archived; 409 if the new total is below the
                                         amount paid and not confirmed
@@ -301,6 +307,72 @@ class InvoiceViewSet(
         response["Content-Disposition"] = f'attachment; filename="invoice-{name.strip("-")}.pdf"'
         response["Cache-Control"] = "private, no-store"
         return response
+
+    @action(detail=True, methods=["post"])
+    def send(self, request: Request, pk=None) -> Response:
+        """Email the invoice to its party, with a link to the public invoice portal."""
+        with transaction.atomic():
+            invoice = (
+                Invoice.objects.select_for_update(of=("self",))
+                .select_related("party", "workspace")
+                .get(pk=self.get_object().pk)
+            )
+            if not invoice.is_confirmed:
+                raise Conflict("Confirm the invoice before sending it.")
+            if invoice.is_archived:
+                raise Conflict("This invoice is archived. Unarchive it to send it.")
+            to = (invoice.party.email if invoice.party else "").strip()
+            if not to:
+                return Response(
+                    {
+                        "error": {
+                            "message": "Add an email address to this party first.",
+                            "code": "party_has_no_email",
+                        }
+                    },
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                )
+            invoice_portal.ensure_share_token(invoice)
+            if not send_invoice_email(invoice, to):
+                return Response(
+                    {
+                        "error": {
+                            "message": "The email couldn't be sent. Please try again later.",
+                            "code": "email_send_failed",
+                        }
+                    },
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            invoice.email_sent_at = timezone.now()
+            invoice.save(update_fields=["email_sent_at", "updated_at"])
+        log_action(request, invoice, "emailed", {"to": to})
+        return Response({"sent_to": to, "sent_at": invoice.email_sent_at.isoformat()})
+
+    @action(detail=True, methods=["get"], url_path="email-log")
+    def email_log(self, request: Request, pk=None) -> Response:
+        """Emails sent for this invoice, newest first: manual sends and automated reminders."""
+        invoice = self.get_object()
+        entries = (
+            AuditLog.objects.filter(
+                workspace=self.get_workspace(),
+                entity_id=invoice.pk,
+                action__in=["emailed", "reminder_sent"],
+            )
+            .select_related("actor")
+            .order_by("-created_at")[:100]
+        )
+        return Response(
+            [
+                {
+                    "kind": "invoice" if entry.action == "emailed" else "reminder",
+                    "reminder_type": (entry.changes or {}).get("reminder_type"),
+                    "to": (entry.changes or {}).get("to"),
+                    "actor_name": entry.actor.name if entry.actor else "Automatic",
+                    "created_at": entry.created_at.isoformat(),
+                }
+                for entry in entries
+            ]
+        )
 
     @action(detail=False, methods=["get"])
     def alerts(self, request: Request) -> Response:

@@ -162,6 +162,18 @@ body {
 
 .brand {
   font-weight: 600;
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+}
+
+/* Workspace logo in the top-left corner: fits the header height, never stretches. */
+.brand-logo {
+  display: block;
+  height: 2.25rem;
+  width: auto;
+  max-width: 11rem;
+  object-fit: contain;
 }
 
 .app-nav {
@@ -2444,4 +2456,70 @@ th.num .th-sort {
 
 .action-links .btn-link + .btn-link {
   margin-left: 0;
+}
+
+/* --- Phase 12: email ---------------------------------------------------------------- */
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.field-nudge {
+  color: #b45309;
+  font-weight: 400;
+}
+
+.schedule-box {
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #2563eb 6%, transparent);
+  border: 1px solid color-mix(in srgb, #2563eb 20%, transparent);
+}
+
+.schedule-box h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.schedule-box p {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.schedule-label {
+  font-weight: 600;
+  margin-top: 0.75rem !important;
+}
+
+.code-block {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.amount-due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #2563eb 8%, transparent);
+}
+
+.amount-due strong {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-due-overdue {
+  background: color-mix(in srgb, #dc2626 10%, transparent);
+}
+
+.page-loading {
+  padding: 1.5rem;
 }

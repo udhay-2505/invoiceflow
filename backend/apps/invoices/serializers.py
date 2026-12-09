@@ -60,6 +60,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "review_status",
             "is_duplicate_flag",
             "is_archived",
+            "email_sent_at",
             "party",
             "documents",
             "created_at",
@@ -70,7 +71,11 @@ class InvoiceSerializer(serializers.ModelSerializer):
     def get_party(self, invoice: Invoice) -> dict | None:
         if invoice.party is None:
             return None
-        return {"id": str(invoice.party.id), "display_name": invoice.party.display_name}
+        return {
+            "id": str(invoice.party.id),
+            "display_name": invoice.party.display_name,
+            "email": invoice.party.email,
+        }
 
     def to_representation(self, invoice: Invoice) -> dict:
         data = super().to_representation(invoice)

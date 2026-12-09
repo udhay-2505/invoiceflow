@@ -5,6 +5,9 @@ import { useUpdateSettings, useWorkspaceSettings } from '../../hooks/useSettings
 import { SettingsTabs } from './SettingsTabs'
 import { applySettingsErrors } from './useSettingsForm'
 
+// Kept as a raw string so the Windows path's backslashes stay literal.
+const WINDOWS_TASK = String.raw`schtasks /Create /SC DAILY /ST 08:00 /TN "InvoiceFlow reminders" /TR "C:\path\to\invoiceflow\venv\Scripts\python.exe C:\path\to\invoiceflow\backend\manage.py send_reminders"`
+
 function RemindersForm({ days }: { days: number }) {
   const save = useUpdateSettings()
   const [formError, setFormError] = useState<string | null>(null)
@@ -53,7 +56,25 @@ function RemindersForm({ days }: { days: number }) {
           and invoice list.
         </small>
       </label>
-      <p className="info-banner">Email reminders will be configured in a future update.</p>
+      <section className="schedule-box" aria-labelledby="schedule-heading">
+        <h2 id="schedule-heading">Automatic payment reminders</h2>
+        <p>
+          Customers with an email address get a reminder when a receivable is <strong>due soon</strong> (within the
+          window above), <strong>due today</strong> or <strong>overdue</strong>, at most once a day per invoice. Bills you
+          owe (payables) are never reminded.
+        </p>
+        <p>
+          Reminders are sent by a daily job on the server. Run it once a day, e.g. at 8:00 am:
+        </p>
+        <p className="schedule-label">Linux / macOS (cron):</p>
+        <pre className="code-block">0 8 * * * cd /path/to/invoiceflow/backend &amp;&amp; ../venv/bin/python manage.py send_reminders</pre>
+        <p className="schedule-label">Windows (Task Scheduler):</p>
+        <pre className="code-block">{WINDOWS_TASK}</pre>
+        <p className="muted small">
+          Preview without sending: <code>python manage.py send_reminders --dry-run</code>. Running it twice on the
+          same day sends nothing new.
+        </p>
+      </section>
       <div className="form-actions">
         {saved && (
           <span className="save-state" role="status">

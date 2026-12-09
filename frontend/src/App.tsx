@@ -1,33 +1,36 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { fetchCsrf } from './api/auth'
 import { errorMessage } from './api/client'
 import { AppLayout } from './components/shared/AppLayout'
 import { ProtectedRoute } from './components/shared/ProtectedRoute'
 import { useHealth } from './hooks/useHealth'
-import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
-import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import DashboardPage from './pages/dashboard/DashboardPage'
 import InvoiceDetailPage from './pages/invoices/InvoiceDetailPage'
 import InvoiceListPage from './pages/invoices/InvoiceListPage'
 import InvoiceReviewPage from './pages/invoices/InvoiceReviewPage'
 import NewInvoicePage from './pages/invoices/NewInvoicePage'
-import EstimateDetailPage from './pages/estimates/EstimateDetailPage'
-import EstimateFormPage from './pages/estimates/EstimateFormPage'
-import EstimateListPage from './pages/estimates/EstimateListPage'
-import EstimatePortalPage from './pages/estimates/EstimatePortalPage'
-import ItemsPage from './pages/items/ItemsPage'
 import PartyDetailPage from './pages/parties/PartyDetailPage'
 import PartyFormPage from './pages/parties/PartyFormPage'
 import PartyListPage from './pages/parties/PartyListPage'
-import AuditLogPage from './pages/settings/AuditLogPage'
-import CompanyProfilePage from './pages/settings/CompanyProfilePage'
-import CustomFieldsPage from './pages/settings/CustomFieldsPage'
-import InvoiceDefaultsPage from './pages/settings/InvoiceDefaultsPage'
-import RemindersPage from './pages/settings/RemindersPage'
-import TaxRatesPage from './pages/settings/TaxRatesPage'
+
+// Less-used pages load on demand (keeps the main bundle small).
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'))
+const EstimateDetailPage = lazy(() => import('./pages/estimates/EstimateDetailPage'))
+const EstimateFormPage = lazy(() => import('./pages/estimates/EstimateFormPage'))
+const EstimateListPage = lazy(() => import('./pages/estimates/EstimateListPage'))
+const EstimatePortalPage = lazy(() => import('./pages/estimates/EstimatePortalPage'))
+const InvoicePortalPage = lazy(() => import('./pages/invoices/InvoicePortalPage'))
+const ItemsPage = lazy(() => import('./pages/items/ItemsPage'))
+const AuditLogPage = lazy(() => import('./pages/settings/AuditLogPage'))
+const CompanyProfilePage = lazy(() => import('./pages/settings/CompanyProfilePage'))
+const CustomFieldsPage = lazy(() => import('./pages/settings/CustomFieldsPage'))
+const InvoiceDefaultsPage = lazy(() => import('./pages/settings/InvoiceDefaultsPage'))
+const RemindersPage = lazy(() => import('./pages/settings/RemindersPage'))
+const TaxRatesPage = lazy(() => import('./pages/settings/TaxRatesPage'))
 
 /** Health check on load (Phase 0); only visible when the API can't be reached. */
 function ApiStatusBanner() {
@@ -49,6 +52,7 @@ export default function App() {
   return (
     <>
       <ApiStatusBanner />
+      <Suspense fallback={<p className="muted page-loading">Loading…</p>}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -56,6 +60,7 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         {/* Public: no login, no app shell. */}
         <Route path="/estimate-portal/:token" element={<EstimatePortalPage />} />
+        <Route path="/invoice-portal/:token" element={<InvoicePortalPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
@@ -82,6 +87,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      </Suspense>
     </>
   )
 }

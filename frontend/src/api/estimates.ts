@@ -1,4 +1,12 @@
-import type { ApiPage, ApiSuccess, Estimate, EstimateListRow, EstimateStatus, PortalEstimate } from '../types/api'
+import type {
+  ApiPage,
+  ApiSuccess,
+  Estimate,
+  EstimateListRow,
+  EstimateStatus,
+  PortalEstimate,
+  SendResult,
+} from '../types/api'
 import { api } from './client'
 import type { LineItemInput } from './invoices'
 
@@ -106,4 +114,10 @@ export async function respondToEstimate(
     { action, message },
   )
   return data.data.status
+}
+
+/** Email the estimate's portal link to the party (a draft becomes sent). */
+export async function sendEstimateEmail(id: string): Promise<SendResult> {
+  const { data } = await api.post<ApiSuccess<SendResult>>(`/estimates/${id}/send-email/`)
+  return data.data
 }

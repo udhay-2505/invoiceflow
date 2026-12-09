@@ -48,6 +48,9 @@ class Invoice(models.Model):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="invoices_created"
     )
+    # Phase 12: signed portal link (TimestampSigner, 30 days) and when it was last emailed.
+    share_token = models.CharField(max_length=255, blank=True, default="")
+    email_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -158,3 +161,31 @@ class InvoiceLineItem(models.Model):
 
     def __str__(self) -> str:
         return self.description
+
+
+class ReminderLog(models.Model):
+    """One automated payment reminder email (python manage.py send_reminders).
+
+    At most one per invoice per day (in the workspace's timezone): the command checks this
+    table before sending, so running it twice on the same day sends nothing new.
+    """
+
+    class ReminderType(models.TextChoices):
+        DUE_SOON = "due_soon", "Due soon"
+        DUE_TODAY = "due_today", "Due today"
+        OVERDUE = "overdue", "Overdue"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="reminders")
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="reminders")
+    sent_at = models.DateTimeField(auto_now_add=True)
+    sent_to = models.CharField(max_length=255)
+    reminder_type = models.CharField(max_length=20, choices=ReminderType.choices)
+
+    class Meta:
+        db_table = "reminder_logs"
+        ordering = ["-sent_at"]
+        indexes = [models.Index(fields=["invoice", "sent_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.reminder_type} reminder for {self.invoice_id}"

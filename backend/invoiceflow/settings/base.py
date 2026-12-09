@@ -16,6 +16,10 @@ env = environ.Env(
     GEMINI_API_KEY=(str, ""),
     GEMINI_MODEL=(str, "gemini-3.5-flash"),
     PASSWORD_RESET_TIMEOUT=(int, 60 * 60),
+    EMAIL_BACKEND=(str, "services.email_backends.ConsoleEmailBackend"),
+    SENDGRID_API_KEY=(str, ""),
+    DEFAULT_FROM_EMAIL=(str, "noreply@invoiceflow.app"),
+    DEFAULT_FROM_NAME=(str, "InvoiceFlow"),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -66,7 +70,26 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 PASSWORD_RESET_TIMEOUT = env("PASSWORD_RESET_TIMEOUT")  # seconds
-FRONTEND_URL = env("ALLOWED_ORIGIN")  # base of links we hand out, e.g. password reset
+# Base of links we hand out (password reset, invoice/estimate portal links in emails).
+FRONTEND_URL = env("FRONTEND_URL", default=env("ALLOWED_ORIGIN")).rstrip("/")
+
+# Email (Phase 12). Console backend by default: emails print to the server log in dev.
+# Production (settings/production.py) sends through SendGrid's SMTP relay.
+EMAIL_BACKEND = env("EMAIL_BACKEND")
+SENDGRID_API_KEY = env("SENDGRID_API_KEY")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
+DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME")
+EMAIL_TIMEOUT = 15  # seconds; sending happens inside the request
+
+# Templates: only used for emails (apps/*/templates/email/); autoescaping stays on.
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {"context_processors": []},
+    }
+]
 
 # Sessions & CSRF
 SESSION_ENGINE = "django.contrib.sessions.backends.db"

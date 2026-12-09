@@ -12,6 +12,7 @@ Authenticated (workspace-scoped; another workspace's estimate is 403):
     POST   /api/estimates/{id}/mark-accepted/  sent -> accepted
     POST   /api/estimates/{id}/mark-rejected/  sent/expired -> rejected
     POST   /api/estimates/{id}/convert/        draft/sent/accepted -> converted (new invoice)
+    POST   /api/estimates/{id}/send-email/     email the portal link to the party (draft -> sent)
     GET    /api/estimates/{id}/pdf/
 
 Public (no login; CSRF still required on POST):
@@ -248,6 +249,35 @@ class EstimateViewSet(
         estimate = services.mark_rejected(self.get_object())
         log_action(request, estimate, "rejected", {"via": "app"})
         return Response(self._detail(estimate))
+
+    @action(detail=True, methods=["post"], url_path="send-email")
+    def send_email(self, request: Request, pk=None) -> Response:
+        estimate = self.get_object()
+        to = (estimate.party.email if estimate.party else "").strip()
+        if not to:
+            return Response(
+                {
+                    "error": {
+                        "message": "Add an email address to this estimate's party first.",
+                        "code": "party_has_no_email",
+                    }
+                },
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        try:
+            estimate = services.send_estimate_email(estimate, to)
+        except services.EmailNotSent:
+            return Response(
+                {
+                    "error": {
+                        "message": "The email couldn't be sent. Please try again later.",
+                        "code": "email_send_failed",
+                    }
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        log_action(request, estimate, "emailed", {"to": to})
+        return Response({"sent_to": to, "sent_at": timezone.now().isoformat()})
 
     @action(detail=True, methods=["post"])
     def convert(self, request: Request, pk=None) -> Response:

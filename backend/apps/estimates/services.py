@@ -6,9 +6,6 @@ converted_invoice and valid_until; nothing here stores a status.
 
 from __future__ import annotations
 
-import secrets
-
-from django.core import signing
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -18,6 +15,7 @@ from apps.invoices import line_items as line_math
 from apps.invoices.models import Invoice
 from apps.invoices.numbering import generate_invoice_number
 from apps.invoices.services import refresh_duplicate_flag, workspace_today
+from apps.workspaces import portal
 from apps.workspaces.models import Workspace
 from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.fields import paise_to_str
@@ -123,8 +121,7 @@ def stored_lines(estimate: Estimate) -> list[dict]:
 def make_share_token(estimate: Estimate) -> str:
     """Signed, timestamped token carrying the estimate id plus a random nonce (valid 30
     days). The nonce makes every send a new link, so re-sending replaces the old one."""
-    value = f"{estimate.id}.{secrets.token_urlsafe(9)}"
-    return signing.TimestampSigner(salt=PORTAL_SALT).sign(value)
+    return portal.make_token(PORTAL_SALT, estimate.id)
 
 
 def share_url(estimate: Estimate) -> str | None:
@@ -139,10 +136,9 @@ def estimate_for_token(token: str, *, lock: bool = False) -> Estimate:
     """The estimate behind a portal token. Raises InvalidPortalToken when the signature is
     bad, older than 30 days, or no longer the estimate's current link (revoked/replaced)."""
     try:
-        value = signing.TimestampSigner(salt=PORTAL_SALT).unsign(token, max_age=PORTAL_MAX_AGE)
-    except signing.BadSignature as exc:  # includes SignatureExpired
+        estimate_id = portal.object_id_for(PORTAL_SALT, token)
+    except portal.InvalidToken as exc:
         raise InvalidPortalToken() from exc
-    estimate_id = value.split(".", 1)[0]
     qs = Estimate.objects.select_related("workspace", "party")
     if lock:
         qs = qs.select_for_update(of=("self",))
@@ -213,6 +209,53 @@ class MissingParty(Exception):
     pass
 
 
+class EmailNotSent(Exception):
+    pass
+
+
+def send_estimate_email(estimate: Estimate, to: str) -> Estimate:
+    """Email the estimate with its portal link; marks a draft as sent. Reuses the current
+    link while it has ≥7 days left. Nothing is saved if the email fails (EmailNotSent)."""
+    from django.conf import settings
+
+    from apps.invoices.emails import business_context, money, nice_date
+    from apps.workspaces.email import render_email, send_email
+
+    with transaction.atomic():
+        estimate = lock(estimate)
+        require_status(estimate, {"draft", "sent", "accepted"})
+        estimate.share_token = portal.fresh_token(PORTAL_SALT, estimate.share_token, estimate.id)
+        estimate.sent_at = estimate.sent_at or timezone.now()
+        estimate.save(update_fields=["share_token", "sent_at", "updated_at"])
+
+        ws = estimate.workspace
+        logo = (
+            f"{settings.FRONTEND_URL}/api/estimate-portal/{estimate.share_token}/logo/"
+            f"?v={int(ws.updated_at.timestamp())}"
+            if ws.logo
+            else None
+        )
+        details = [
+            ("Estimate number", estimate.estimate_number),
+            ("Date", nice_date(estimate.estimate_date)),
+            ("Valid until", nice_date(estimate.valid_until)),
+            ("Total", money(estimate.total_paise, estimate.currency)),
+        ]
+        context = {
+            "subject": f"Estimate {estimate.estimate_number} from {ws.legal_name or ws.name}",
+            "business": business_context(ws, logo),
+            "party_name": estimate.party.display_name if estimate.party else "",
+            "estimate_number": estimate.estimate_number,
+            "details": details,
+            "notes": estimate.notes,
+            "portal_url": f"{settings.FRONTEND_URL}{share_url(estimate)}",
+        }
+        html, text = render_email("estimate_sent", context)
+        if not send_email(to, context["subject"], html, text, reply_to=ws.email or None):
+            raise EmailNotSent()  # rolls back sent_at / token changes
+    return estimate
+
+
 def convert_to_invoice(estimate: Estimate, user) -> Invoice:
     """draft/sent/accepted -> converted: create a confirmed incoming invoice from the
     estimate's lines (totals recomputed server-side) and link it."""
@@ -271,7 +314,11 @@ def list_payload(estimate: Estimate, status: str) -> dict:
     return {
         "id": str(estimate.id),
         "estimate_number": estimate.estimate_number,
-        "party": {"id": str(party.id), "display_name": party.display_name} if party else None,
+        "party": (
+            {"id": str(party.id), "display_name": party.display_name, "email": party.email}
+            if party
+            else None
+        ),
         "estimate_date": estimate.estimate_date.isoformat(),
         "valid_until": estimate.valid_until.isoformat() if estimate.valid_until else None,
         "currency": estimate.currency,

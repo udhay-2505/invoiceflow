@@ -1,5 +1,8 @@
 import axios from 'axios'
 import type {
+  EmailLogEntry,
+  PortalInvoice,
+  SendResult,
   ApiPage,
   ApiSuccess,
   ConfirmedInvoice,
@@ -172,5 +175,22 @@ export async function replaceLineItems(
     line_items: lineItems,
     is_overpayment_confirmed: isOverpaymentConfirmed,
   })
+  return data.data
+}
+
+/** Email the invoice (with its portal link) to the party. */
+export async function sendInvoice(id: string): Promise<SendResult> {
+  const { data } = await api.post<ApiSuccess<SendResult>>(`/invoices/${id}/send/`)
+  return data.data
+}
+
+export async function getInvoiceEmailLog(id: string): Promise<EmailLogEntry[]> {
+  const { data } = await api.get<ApiSuccess<EmailLogEntry[]>>(`/invoices/${id}/email-log/`)
+  return data.data
+}
+
+/** Public invoice portal (no login). */
+export async function getPortalInvoice(token: string): Promise<PortalInvoice> {
+  const { data } = await api.get<ApiSuccess<PortalInvoice>>(`/invoice-portal/${encodeURIComponent(token)}/`)
   return data.data
 }

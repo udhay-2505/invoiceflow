@@ -1,0 +1,14 @@
+{% autoescape off %}Hello{% if party_name %} {{ party_name }}{% endif %},
+
+{{ business.name }} has sent you invoice {{ invoice_number }}.
+{% for label, value in details %}
+{{ label }}: {{ value }}{% endfor %}
+{% if notes %}
+{{ notes }}
+{% endif %}{% if portal_url %}
+View the invoice: {{ portal_url }}
+(valid for 30 days)
+{% endif %}
+--
+You received this because you are listed as a contact.{% if business.email %} Questions? Write to {{ business.email }}.{% endif %}
+{% endautoescape %}

@@ -17,6 +17,9 @@ import {
   replaceLineItems,
   type LineItemInput,
   type ManualInvoiceInput,
+  getInvoiceEmailLog,
+  getPortalInvoice,
+  sendInvoice,
 } from '../api/invoices'
 
 export const INVOICES_KEY = ['invoices'] as const
@@ -136,5 +139,33 @@ export function useReplaceLineItems(id: string) {
       queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'list'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
+  })
+}
+
+export function useInvoiceEmailLog(id: string | undefined) {
+  return useQuery({
+    queryKey: [...INVOICES_KEY, 'email-log', id],
+    queryFn: () => getInvoiceEmailLog(id!),
+    enabled: !!id,
+  })
+}
+
+export function useSendInvoice(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => sendInvoice(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'detail', id] })
+      queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'email-log', id] })
+    },
+  })
+}
+
+export function usePortalInvoice(token: string | undefined) {
+  return useQuery({
+    queryKey: ['invoice-portal', token],
+    queryFn: () => getPortalInvoice(token!),
+    enabled: !!token,
+    retry: false,
   })
 }

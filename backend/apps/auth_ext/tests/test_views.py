@@ -232,12 +232,14 @@ class TestPasswordReset:
     NEW = "Fresh-Passw0rd!"
 
     def _request_token(self, client, email, caplog) -> str:
-        caplog.clear()
-        with caplog.at_level(logging.INFO, logger="apps.auth_ext.services"):
-            response = client.post(self.REQUEST_URL, {"email": email}, format="json")
+        from django.core import mail
+
+        mail.outbox.clear()
+        response = client.post(self.REQUEST_URL, {"email": email}, format="json")
         assert response.status_code == 202
-        match = re.search(r"reset-password\?token=(\S+)", caplog.text)
-        assert match, "reset link should be logged to the console"
+        assert len(mail.outbox) == 1, "the reset link should be emailed"
+        match = re.search(r"reset-password\?token=([A-Za-z0-9_-]+)", mail.outbox[0].body)
+        assert match
         return match.group(1)
 
     def test_full_reset_flow(self, api_client, user, caplog):

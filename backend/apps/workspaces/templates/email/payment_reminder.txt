@@ -1,0 +1,13 @@
+{% autoescape off %}Hello{% if party_name %} {{ party_name }}{% endif %},
+
+This is a friendly reminder that invoice {{ invoice_number }} from {{ business.name }} {{ timing_text }}.
+{% for label, value in details %}
+{{ label }}: {{ value }}{% endfor %}
+{% if portal_url %}
+View the invoice: {{ portal_url }}
+{% endif %}
+If you've already paid, thank you, and please ignore this reminder.
+
+--
+You received this because you are listed as a contact.{% if business.email %} Questions? Write to {{ business.email }}.{% endif %}
+{% endautoescape %}
