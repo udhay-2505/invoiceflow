@@ -6,6 +6,7 @@ import { markEstimateSent, type EstimateInput } from '../../api/estimates'
 import { errorMessage } from '../../api/client'
 import { useMe } from '../../hooks/useAuth'
 import { useEstimate, useNextEstimateNumber, useSaveEstimate } from '../../hooks/useEstimates'
+import { useWorkspaceSettings } from '../../hooks/useSettings'
 import type { ApiErrorBody, Estimate } from '../../types/api'
 import { CURRENCIES } from '../../utils/lineItems'
 import { maxLength, validateIsoDate } from '../../utils/validators'
@@ -39,8 +40,9 @@ function EstimateForm({ estimate }: { estimate: Estimate | null }) {
   const navigate = useNavigate()
   const workspace = useMe().data?.workspace
   const save = useSaveEstimate(estimate?.id)
+  const defaultTax = useWorkspaceSettings().data?.default_tax_rate_bps
   const [rows, setRows] = useState<LineRow[]>(() =>
-    estimate ? rowsFromLines(estimate.line_items) : [emptyRow()],
+    estimate ? rowsFromLines(estimate.line_items) : [emptyRow(defaultTax)],
   )
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -60,7 +62,7 @@ function EstimateForm({ estimate }: { estimate: Estimate | null }) {
       estimate_number: estimate?.estimate_number ?? '',
       estimate_date: estimate?.estimate_date ?? todayInTimezone(workspace?.timezone),
       valid_until: estimate?.valid_until ?? '',
-      currency: estimate?.currency ?? (workspace?.base_currency || 'INR'),
+      currency: estimate?.currency ?? (workspace?.default_currency || 'INR'),
       notes: estimate?.notes ?? '',
       terms: estimate?.terms ?? '',
     },
@@ -252,8 +254,10 @@ function EstimateForm({ estimate }: { estimate: Estimate | null }) {
 export default function EstimateFormPage() {
   const { id } = useParams()
   const { data: estimate, isPending, isError, error } = useEstimate(id)
+  // New estimates take their default tax rate from settings: wait for them.
+  const settingsPending = useWorkspaceSettings().isPending
 
-  if (id && isPending) return <p className="muted">Loading…</p>
+  if ((id && isPending) || settingsPending) return <p className="muted">Loading…</p>
   if (id && isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const locked = estimate && (estimate.status === 'converted' || estimate.status === 'accepted' || estimate.status === 'rejected')

@@ -309,13 +309,24 @@ class Command(BaseCommand):
         )
         workspace: Workspace = user.profile.workspace
         workspace.legal_name = "Demo Company Pvt Ltd"
-        workspace.gstin = "27AADCD1234F1Z5"
-        workspace.address = "301, Business Bay, Baner Road, Pune 411045"
+        workspace.gstin = gstin("27", "AADCD1234F")  # valid check digit
+        workspace.address_line1 = "301, Business Bay, Baner Road"
+        workspace.city = "Pune"
+        workspace.state = "Maharashtra"
+        workspace.pincode = "411045"
+        workspace.country = "IN"
+        workspace.pan = "AADCD1234F"
+        workspace.phone = "+91 20 4000 1234"
+        workspace.email = "accounts@democompany.example"
+        workspace.website = "https://democompany.example"
+        workspace.default_payment_terms_days = 30
         workspace.timezone = "Asia/Kolkata"
         workspace.reminder_window_days = 7
         workspace.save()
         self.ok(f"Workspace created: {workspace.name}")
         self.ok(f"User created: {user.email}")
+        # Default tax rates come with the workspace (apps/workspaces/services.py).
+        self.ok(f"{workspace.tax_rates.count()} tax rates seeded (default GST 18%)")
 
         tz = ZoneInfo(workspace.timezone)
         today = workspace_today(workspace)

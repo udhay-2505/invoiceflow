@@ -209,12 +209,12 @@ def validate_fields(fields: dict, workspace: Workspace) -> tuple[dict[str, dict]
         fields["currency"]["value"] = code
         if not CURRENCY_RE.match(code):
             flag("currency", "invalid_currency", f"'{currency}' isn't a 3-letter currency code.")
-        elif code != workspace.base_currency:
+        elif code != workspace.default_currency:
             currency_mismatch = True
             flag(
                 "currency",
                 "currency_mismatch",
-                f"Currency {code} differs from workspace currency {workspace.base_currency}.",
+                f"Currency {code} differs from workspace currency {workspace.default_currency}.",
                 lower=False,
             )
 

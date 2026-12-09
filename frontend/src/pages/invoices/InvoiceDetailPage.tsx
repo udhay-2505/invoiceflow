@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { downloadInvoicePdf } from '../../api/exports'
 import { invoiceOverpaymentFrom, type InvoiceInput, type InvoiceOverpayment } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
 import { Modal } from '../../components/shared/Modal'
@@ -31,6 +32,8 @@ export default function InvoiceDetailPage() {
   const update = useUpdateInvoice(id!)
   const [editing, setEditing] = useState(false)
   const [tab, setTab] = useState<'details' | 'lines'>('details')
+  const [pdfError, setPdfError] = useState<string | null>(null)
+  const [pdfBusy, setPdfBusy] = useState(false)
   // A save whose new total is below the amount paid, waiting for the user to confirm.
   const [overpayment, setOverpayment] = useState<{
     input: InvoiceInput
@@ -106,6 +109,24 @@ export default function InvoiceDetailPage() {
                     Edit
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={pdfBusy}
+                  onClick={async () => {
+                    setPdfError(null)
+                    setPdfBusy(true)
+                    try {
+                      await downloadInvoicePdf(invoice.id)
+                    } catch (error) {
+                      setPdfError(errorMessage(error))
+                    } finally {
+                      setPdfBusy(false)
+                    }
+                  }}
+                >
+                  {pdfBusy ? 'Preparing…' : 'Download PDF'}
+                </button>
                 <InvoiceLifecycleActions
                   invoice={invoice}
                   variant="buttons"
@@ -116,6 +137,12 @@ export default function InvoiceDetailPage() {
           )}
         </div>
       </div>
+
+      {pdfError && (
+        <p className="form-error" role="alert">
+          {pdfError}
+        </p>
+      )}
 
       {invoice.is_archived && (
         <div className="archived-banner" role="status">

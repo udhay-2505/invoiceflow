@@ -1,6 +1,9 @@
 """Invoice endpoints. Every queryset is scoped by WorkspaceScopeMixin."""
 
+import re
+
 from django.db import transaction
+from django.http import HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
@@ -13,6 +16,7 @@ from apps.invoices import services
 from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
 from apps.invoices.numbering import generate_invoice_number, preview_invoice_number
+from apps.invoices.pdf import render_invoice_pdf
 from apps.invoices.serializers import (
     InvoiceSerializer,
     InvoiceUpdateSerializer,
@@ -105,6 +109,7 @@ class InvoiceViewSet(
                                         removes its documents too (409 if it has payments)
     POST   /api/invoices/manual/        create a confirmed invoice from line items (Phase 9)
     GET    /api/invoices/next-number/?direction=   preview the next auto-generated number
+    GET    /api/invoices/{id}/pdf/      branded PDF ("TAX INVOICE" / "BILL"); confirmed only
     PUT    /api/invoices/{id}/line-items/  replace the lines and recompute the totals; 405
                                         while archived; 409 if the new total is below the
                                         amount paid and not confirmed
@@ -284,6 +289,18 @@ class InvoiceViewSet(
             changes["overpayment_confirmed"] = True
         log_action(request, invoice, "updated", changes)
         return Response(self._detail(invoice.pk))
+
+    @action(detail=True, methods=["get"])
+    def pdf(self, request: Request, pk=None) -> HttpResponse:
+        invoice = self.get_object()
+        if not invoice.is_confirmed:
+            raise Conflict("Confirm the invoice before downloading it as a PDF.")
+        content = render_invoice_pdf(invoice)
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", invoice.invoice_number or str(invoice.id))
+        response = HttpResponse(content, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="invoice-{name.strip("-")}.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     @action(detail=False, methods=["get"])
     def alerts(self, request: Request) -> Response:

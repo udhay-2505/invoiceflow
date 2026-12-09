@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react'
 import { useItems } from '../../hooks/useItems'
+import { useTaxRates, useWorkspaceSettings } from '../../hooks/useSettings'
 import type { Item } from '../../types/api'
 import {
   bpsToPercent,
@@ -30,6 +31,13 @@ export function LineItemsEditor({
   const listId = useId()
   const { data: catalog } = useItems({ page_size: 100 })
   const items = useMemo(() => catalog?.data ?? [], [catalog])
+  // The workspace's tax rates (Settings → Tax Rates); standard GST slabs until they load.
+  const { data: taxRates } = useTaxRates()
+  const defaultTax = useWorkspaceSettings().data?.default_tax_rate_bps ?? 1800
+  const rateOptions = useMemo(() => {
+    const configured = taxRates?.length ? taxRates.map((r) => r.rate_bps) : GST_RATES_BPS
+    return [...new Set(configured)].sort((a, b) => a - b)
+  }, [taxRates])
   const amounts = rows.map(rowAmounts)
   const totals = sumLines(amounts.map((a) => a ?? ZERO_AMOUNTS))
   const money = (paise: bigint) => formatAmount(paiseToDecimal(paise), currency)
@@ -87,9 +95,9 @@ export function LineItemsEditor({
           <tbody>
             {rows.map((row, index) => {
               const lineNo = index + 1
-              const gstOptions = GST_RATES_BPS.includes(row.tax_bps)
-                ? GST_RATES_BPS
-                : [...GST_RATES_BPS, row.tax_bps].sort((a, b) => a - b)
+              const gstOptions = rateOptions.includes(row.tax_bps)
+                ? rateOptions
+                : [...rateOptions, row.tax_bps].sort((a, b) => a - b)
               return (
                 <tr key={row.key}>
                   <td>
@@ -181,7 +189,7 @@ export function LineItemsEditor({
       </div>
 
       <div className="line-items-footer">
-        <button type="button" className="btn-secondary" onClick={() => onChange([...rows, emptyRow()])}>
+        <button type="button" className="btn-secondary" onClick={() => onChange([...rows, emptyRow(defaultTax)])}>
           + Add line
         </button>
         <dl className="line-items-summary" aria-live="polite">

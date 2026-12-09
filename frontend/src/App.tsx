@@ -23,7 +23,11 @@ import PartyDetailPage from './pages/parties/PartyDetailPage'
 import PartyFormPage from './pages/parties/PartyFormPage'
 import PartyListPage from './pages/parties/PartyListPage'
 import AuditLogPage from './pages/settings/AuditLogPage'
+import CompanyProfilePage from './pages/settings/CompanyProfilePage'
 import CustomFieldsPage from './pages/settings/CustomFieldsPage'
+import InvoiceDefaultsPage from './pages/settings/InvoiceDefaultsPage'
+import RemindersPage from './pages/settings/RemindersPage'
+import TaxRatesPage from './pages/settings/TaxRatesPage'
 
 /** Health check on load (Phase 0); only visible when the API can't be reached. */
 function ApiStatusBanner() {
@@ -68,6 +72,10 @@ export default function App() {
             <Route path="/parties/:id" element={<PartyDetailPage />} />
             <Route path="/parties/:id/edit" element={<PartyFormPage key="edit" />} />
             <Route path="/items" element={<ItemsPage />} />
+            <Route path="/settings" element={<CompanyProfilePage />} />
+            <Route path="/settings/invoice-defaults" element={<InvoiceDefaultsPage />} />
+            <Route path="/settings/tax-rates" element={<TaxRatesPage />} />
+            <Route path="/settings/reminders" element={<RemindersPage />} />
             <Route path="/settings/custom-fields" element={<CustomFieldsPage />} />
             <Route path="/audit-log" element={<AuditLogPage />} />
           </Route>

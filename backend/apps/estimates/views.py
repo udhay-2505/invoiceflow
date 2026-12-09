@@ -27,7 +27,7 @@ import re
 
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -43,6 +43,7 @@ from apps.estimates.serializers import EstimateWriteSerializer, PortalResponseSe
 from apps.invoices.filters import parse_date_range, parse_uuid_param
 from apps.invoices.numbering import generate_estimate_number, preview_estimate_number
 from apps.workspaces.audit import diff, log_action
+from apps.workspaces.logo import logo_response
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
 from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.fields import paise_to_str
@@ -302,6 +303,20 @@ class EstimatePortalView(PublicAPIView):
             return gone_response()
         response = Response({"data": services.portal_payload(estimate)})
         response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class EstimatePortalLogoView(PublicAPIView):
+    """GET /api/estimate-portal/{token}/logo/ — the sender's logo, for the portal page."""
+
+    def get(self, request: Request, token: str):
+        try:
+            estimate = services.estimate_for_token(token)
+        except services.InvalidPortalToken:
+            return gone_response()
+        response = logo_response(estimate.workspace)
+        if response is None:
+            raise Http404()
         return response
 
 

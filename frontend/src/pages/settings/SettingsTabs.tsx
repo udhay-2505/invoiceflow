@@ -1,11 +1,23 @@
 import { NavLink } from 'react-router-dom'
 
-/** Sub-navigation shared by the settings pages. */
+const TABS = [
+  ['/settings', 'Company Profile'],
+  ['/settings/invoice-defaults', 'Invoice Defaults'],
+  ['/settings/tax-rates', 'Tax Rates'],
+  ['/settings/reminders', 'Reminders'],
+  ['/settings/custom-fields', 'Custom Fields'],
+  ['/audit-log', 'Audit Log'],
+] as const
+
+/** Sub-navigation shared by every settings page. */
 export function SettingsTabs() {
   return (
     <nav className="settings-tabs" aria-label="Settings">
-      <NavLink to="/settings/custom-fields">Custom fields</NavLink>
-      <NavLink to="/audit-log">Audit log</NavLink>
+      {TABS.map(([to, label]) => (
+        <NavLink key={to} to={to} end>
+          {label}
+        </NavLink>
+      ))}
     </nav>
   )
 }

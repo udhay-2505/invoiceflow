@@ -27,14 +27,15 @@ export interface LineRow {
   discount_percent: string
 }
 
-export function emptyRow(): LineRow {
+/** A blank line; `taxBps` should be the workspace's default tax rate (settings). */
+export function emptyRow(taxBps = 1800): LineRow {
   return {
     key: newUuid(),
     item_id: null,
     description: '',
     quantity: '1',
     unit_price: '',
-    tax_bps: 1800,
+    tax_bps: taxBps,
     discount_percent: '0',
   }
 }

@@ -37,7 +37,7 @@ def test_creates_workspace_and_user(seeded):
     assert (ws.name, ws.legal_name, ws.gstin, ws.timezone, ws.reminder_window_days) == (
         "Demo Company",
         "Demo Company Pvt Ltd",
-        "27AADCD1234F1Z5",
+        "27AADCD1234F1Z4",
         "Asia/Kolkata",
         7,
     )
@@ -46,6 +46,7 @@ def test_creates_workspace_and_user(seeded):
     for line in (
         "Workspace created: Demo Company",
         "User created: demo@invoiceflow.app",
+        "5 tax rates seeded",
         "5 parties created",
         "20 invoices created",
         "Payments recorded",

@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom'
+import { useWorkspaceSettings } from '../../hooks/useSettings'
 import { ManualInvoiceForm } from './ManualInvoiceForm'
 import { UploadPanel } from './UploadPanel'
 
@@ -9,6 +10,8 @@ export default function NewInvoicePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab: Tab = searchParams.get('tab') === 'upload' ? 'upload' : 'manual'
   const select = (next: Tab) => setSearchParams({ tab: next }, { replace: true })
+  // The manual form's defaults (tax rate, payment terms) come from settings: wait for them.
+  const settingsReady = !useWorkspaceSettings().isPending
 
   return (
     <>
@@ -50,7 +53,7 @@ export default function NewInvoicePage() {
         </div>
       ) : (
         <div role="tabpanel" id="panel-manual" aria-labelledby="tab-manual">
-          <ManualInvoiceForm />
+          {settingsReady ? <ManualInvoiceForm /> : <p className="muted">Loading…</p>}
         </div>
       )}
     </>

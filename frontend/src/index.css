@@ -2353,3 +2353,95 @@ th.num .th-sort {
 .estimates-table tbody tr:focus-within .row-menu-trigger {
   opacity: 1;
 }
+
+/* --- Phase 11: settings ----------------------------------------------------------- */
+
+.settings-tabs {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+}
+
+.nav-icon {
+  margin-right: 0.3rem;
+}
+
+.settings-card {
+  margin-bottom: 1rem;
+}
+
+.settings-form {
+  max-width: 56rem;
+}
+
+.logo-uploader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.logo-preview {
+  display: grid;
+  place-items: center;
+  width: 10rem;
+  height: 5.5rem;
+  padding: 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+
+.logo-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.logo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 16rem;
+}
+
+.dropzone-compact {
+  width: 100%;
+  padding: 1rem;
+}
+
+.numbering-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.rate-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.rate-form .form-actions {
+  margin: 0;
+}
+
+.reminder-field input {
+  max-width: 8rem;
+}
+
+.dropzone-compact {
+  box-sizing: border-box;
+}
+
+.action-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.action-links .btn-link + .btn-link {
+  margin-left: 0;
+}

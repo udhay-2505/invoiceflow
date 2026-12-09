@@ -19,6 +19,9 @@ def _validate_password(password: str, user: User | None = None) -> str:
 
 
 class WorkspaceSerializer(serializers.ModelSerializer):
+    # The structured address (Phase 11) as one display string, for compatibility.
+    address = serializers.CharField(source="full_address", read_only=True)
+
     class Meta:
         model = Workspace
         fields = [
@@ -27,7 +30,9 @@ class WorkspaceSerializer(serializers.ModelSerializer):
             "legal_name",
             "gstin",
             "address",
-            "base_currency",
+            "default_currency",
+            "default_payment_terms_days",
+            "default_tax_rate_bps",
             "timezone",
             "reminder_window_days",
         ]

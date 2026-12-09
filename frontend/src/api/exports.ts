@@ -40,3 +40,8 @@ export function exportInvoicesCsv(params: Omit<InvoiceListParams, 'page' | 'page
 export function exportPaymentsCsv(params: PaymentExportParams) {
   return download('/export/payments/csv/', params, 'payments.csv')
 }
+
+/** Branded PDF of a confirmed invoice ("TAX INVOICE" / "BILL"). */
+export function downloadInvoicePdf(id: string) {
+  return download(`/invoices/${id}/pdf/`, {}, 'invoice.pdf')
+}

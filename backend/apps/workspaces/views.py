@@ -16,16 +16,31 @@ from datetime import datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from django.db import transaction
+from django.http import Http404
+from rest_framework import mixins, status, viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.invoices.filters import parse_date_range
 from apps.payments.models import Payment
-from apps.workspaces.mixins import WorkspaceScopeMixin
-from apps.workspaces.models import AuditLog
+from apps.workspaces import logo as logo_service
+from apps.workspaces.audit import diff, log_action
+from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
+from apps.workspaces.models import AuditLog, Workspace, WorkspaceTaxRate
+from apps.workspaces.serializers import (
+    TaxRateSerializer,
+    WorkspaceSettingsSerializer,
+    logo_url,
+    settings_snapshot,
+)
+from apps.workspaces.services import set_default_tax_rate
+from invoiceflow.utils.exceptions import Conflict
+from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
 
 
@@ -104,3 +119,151 @@ class AuditLogView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
         return paginator.get_paginated_response(
             [entry_payload(entry, payment_invoices) for entry in page]
         )
+
+
+# --- workspace settings (Phase 11) ---------------------------------------------------
+
+
+class WorkspaceSettingsView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    """GET/PUT /api/workspace/settings/ — always the caller's own workspace (there is no id
+    in the URL, so another workspace's settings can't be addressed at all)."""
+
+    def get(self, request: Request) -> Response:
+        workspace = Workspace.objects.get(pk=self.get_workspace().pk)
+        return Response(WorkspaceSettingsSerializer(workspace).data)
+
+    def put(self, request: Request) -> Response:
+        with transaction.atomic():
+            workspace = Workspace.objects.select_for_update().get(pk=self.get_workspace().pk)
+            before = settings_snapshot(workspace)
+            serializer = WorkspaceSettingsSerializer(workspace, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            workspace = serializer.save()
+            if before["default_tax_rate_bps"] != workspace.default_tax_rate_bps:
+                rates = WorkspaceTaxRate.objects.filter(
+                    workspace=workspace, is_active=True, rate_bps=workspace.default_tax_rate_bps
+                )
+                set_default_tax_rate(workspace, rates.order_by("-is_default", "name").first())
+        changes = diff(before, settings_snapshot(workspace))
+        if changes:
+            log_action(request, workspace, "updated", changes)
+        return Response(WorkspaceSettingsSerializer(workspace).data)
+
+
+class WorkspaceLogoView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    """POST (multipart field "logo") / DELETE /api/workspace/logo/"""
+
+    parser_classes = [MultiPartParser]
+
+    def post(self, request: Request) -> Response:
+        upload = request.FILES.get("logo")
+        try:
+            mime = logo_service.validate_logo(upload)
+        except logo_service.LogoRejected as exc:
+            raise ValidationError({"logo": [str(exc)]}) from exc
+        workspace = logo_service.replace_logo(self.get_workspace(), upload, mime)
+        log_action(request, workspace, "updated", {"logo": "uploaded"})
+        return Response({"logo_url": logo_url(workspace)}, status=status.HTTP_201_CREATED)
+
+    def delete(self, request: Request) -> Response:
+        workspace = self.get_workspace()
+        if logo_service.remove_logo(workspace):
+            log_action(request, workspace, "updated", {"logo": "removed"})
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WorkspaceLogoServeView(WorkspaceScopeMixin, APIView):
+    """GET /api/workspace/logo/serve/ — the caller's own logo (login required; the public
+    portal serves the logo through its token, and PDFs read the file directly)."""
+
+    def get(self, request: Request):
+        workspace = Workspace.objects.get(pk=self.get_workspace().pk)
+        response = logo_service.logo_response(workspace)
+        if response is None:
+            raise Http404()
+        return response
+
+
+class TaxRateViewSet(
+    EnvelopeMixin,
+    WorkspaceScopeMixin,
+    WorkspaceContextMixin,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """
+    GET    /api/workspace/tax-rates/        active rates (?include_inactive=true: all)
+    POST   /api/workspace/tax-rates/        {name, rate_bps, is_default?}
+    PUT    /api/workspace/tax-rates/{id}/   partial; is_default=true makes it the default;
+                                            is_active=true restores a removed rate
+    DELETE /api/workspace/tax-rates/{id}/   soft delete; 409 for the default rate
+    """
+
+    serializer_class = TaxRateSerializer
+    queryset = WorkspaceTaxRate.objects.all()
+    pagination_class = StandardPagination
+    http_method_names = ["get", "post", "put", "delete", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == "list":
+            if self.request.query_params.get("include_inactive", "").lower() not in ("true", "1"):
+                qs = qs.filter(is_active=True)
+            return qs.order_by("rate_bps", "name", "id")
+        return qs
+
+    def update(self, request: Request, *args, **kwargs) -> Response:
+        kwargs["partial"] = True
+        return super().update(request, *args, **kwargs)
+
+    def _snapshot(self, rate: WorkspaceTaxRate) -> dict:
+        return {
+            "name": rate.name,
+            "rate_bps": rate.rate_bps,
+            "is_default": rate.is_default,
+            "is_active": rate.is_active,
+        }
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        workspace = self.get_workspace()
+        make_default = serializer.validated_data.pop("is_default", False)
+        rate = serializer.save(workspace=workspace, is_default=False, is_active=True)
+        if make_default:
+            set_default_tax_rate(Workspace.objects.select_for_update().get(pk=workspace.pk), rate)
+        log_action(self.request, rate, "created", self._snapshot(rate))
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        rate = serializer.instance
+        before = self._snapshot(rate)
+        make_default = serializer.validated_data.pop("is_default", None)
+        if rate.is_default and serializer.validated_data.get("is_active") is False:
+            raise Conflict(
+                "The default tax rate can't be deactivated. Choose another default first."
+            )
+        rate = serializer.save()
+        workspace = Workspace.objects.select_for_update().get(pk=rate.workspace_id)
+        if make_default:
+            if not rate.is_active:
+                raise Conflict("Activate this rate before making it the default.")
+            set_default_tax_rate(workspace, rate)
+        elif rate.is_default and workspace.default_tax_rate_bps != rate.rate_bps:
+            set_default_tax_rate(workspace, rate)  # keep the workspace mirror in sync
+        rate.refresh_from_db()
+        changes = diff(before, self._snapshot(rate))
+        if changes:
+            log_action(self.request, rate, "updated", changes)
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        rate = self.get_object()
+        if rate.is_default:
+            raise Conflict("The default tax rate can't be deleted. Choose another default first.")
+        if rate.is_active:
+            rate.is_active = False
+            rate.save(update_fields=["is_active", "updated_at"])
+            log_action(request, rate, "deleted", {"name": rate.name, "rate_bps": rate.rate_bps})
+        return Response(status=status.HTTP_204_NO_CONTENT)

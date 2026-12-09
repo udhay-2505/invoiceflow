@@ -24,7 +24,7 @@ def test_workspace_defaults():
     workspace = create_workspace(name="Acme")
     assert workspace.timezone == "Asia/Kolkata"
     assert workspace.reminder_window_days == 7
-    assert workspace.base_currency == "INR"
+    assert workspace.default_currency == "INR"
 
 
 def test_reminder_window_must_be_positive():

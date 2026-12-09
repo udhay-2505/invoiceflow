@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import type { ManualInvoiceInput } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
 import { useMe } from '../../hooks/useAuth'
+import { useWorkspaceSettings } from '../../hooks/useSettings'
 import { useCreateManualInvoice, useNextInvoiceNumber } from '../../hooks/useInvoices'
 import type { ApiErrorBody, InvoiceDirection } from '../../types/api'
 import { CURRENCIES } from '../../utils/lineItems'
@@ -23,6 +24,13 @@ interface HeaderValues {
   due_date: string
   currency: string
   notes: string
+}
+
+/** "2026-12-10" + 30 -> "2027-01-09"; '' when there are no default payment terms. */
+function addDays(isoDate: string, days: number | null | undefined): string {
+  if (days === null || days === undefined) return ''
+  const [y, m, d] = isoDate.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
 }
 
 const HEADER_FIELDS: (keyof HeaderValues)[] = [
@@ -44,7 +52,8 @@ export function ManualInvoiceForm() {
   const navigate = useNavigate()
   const workspace = useMe().data?.workspace
   const create = useCreateManualInvoice()
-  const [rows, setRows] = useState<LineRow[]>(() => [emptyRow()])
+  const settings = useWorkspaceSettings().data
+  const [rows, setRows] = useState<LineRow[]>(() => [emptyRow(settings?.default_tax_rate_bps)])
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -62,8 +71,8 @@ export function ManualInvoiceForm() {
       party_id: null,
       invoice_number: '',
       invoice_date: todayInTimezone(workspace?.timezone),
-      due_date: '',
-      currency: workspace?.base_currency || 'INR',
+      due_date: addDays(todayInTimezone(workspace?.timezone), workspace?.default_payment_terms_days),
+      currency: workspace?.default_currency || 'INR',
       notes: '',
     },
     mode: 'onBlur',

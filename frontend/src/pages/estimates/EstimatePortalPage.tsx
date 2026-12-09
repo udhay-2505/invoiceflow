@@ -52,6 +52,9 @@ export default function EstimatePortalPage() {
             <h2 className="portal-business">{business.legal_name || business.name}</h2>
             {business.address && <p className="muted small pre-wrap">{business.address}</p>}
             {business.gstin && <p className="muted small">GSTIN {business.gstin}</p>}
+            {[business.phone, business.email, business.website].some(Boolean) && (
+              <p className="muted small">{[business.phone, business.email, business.website].filter(Boolean).join(' · ')}</p>
+            )}
           </div>
           <div className="portal-meta">
             <h1>Estimate</h1>

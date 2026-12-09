@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useLogout, useMe } from '../../hooks/useAuth'
 import { useInvoices } from '../../hooks/useInvoices'
+import { useTaxRates, useWorkspaceSettings } from '../../hooks/useSettings'
 
 /** Count of overdue, confirmed, non-archived invoices. Shares the invoice-list cache key,
  *  so any list invalidation (payments, confirm, archive…) refreshes it too. */
@@ -22,6 +23,9 @@ export function AppLayout() {
   // "Settings" covers every settings tab, including the audit log at /audit-log.
   const inSettings = pathname.startsWith('/settings') || pathname.startsWith('/audit-log')
   const { data: user } = useMe()
+  // Prefetch: forms use the workspace's default tax rate and its tax rate list.
+  useWorkspaceSettings()
+  useTaxRates()
   const logoutMutation = useLogout()
 
   const onLogout = async () => {
@@ -45,7 +49,10 @@ export function AppLayout() {
           <NavLink to="/estimates">Estimates</NavLink>
           <NavLink to="/parties">Parties</NavLink>
           <NavLink to="/items">Items</NavLink>
-          <NavLink to="/settings/custom-fields" className={inSettings ? 'active' : undefined}>
+          <NavLink to="/settings" className={`nav-settings${inSettings ? ' active' : ''}`}>
+            <span aria-hidden="true" className="nav-icon">
+              ⚙
+            </span>
             Settings
           </NavLink>
         </nav>

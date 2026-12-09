@@ -32,8 +32,11 @@ export interface Workspace {
   name: string
   legal_name: string
   gstin: string
+  /** The structured address as one display string. */
   address: string
-  base_currency: string
+  default_currency: string
+  default_payment_terms_days: number | null
+  default_tax_rate_bps: number
   timezone: string
   reminder_window_days: number
 }
@@ -404,7 +407,17 @@ export interface PortalEstimate {
   status: EstimateStatus
   currency: string
   party_name: string | null
-  business: { name: string; legal_name: string; address: string; gstin: string; logo_url: string | null }
+  business: {
+    name: string
+    legal_name: string
+    address: string
+    gstin: string
+    pan: string
+    phone: string
+    email: string
+    website: string
+    logo_url: string | null
+  }
   line_items: Omit<InvoiceLineItem, 'id' | 'item_id'>[]
   subtotal: string
   discount: string
@@ -412,4 +425,46 @@ export interface PortalEstimate {
   total: string
   notes: string
   terms: string
+}
+
+/** GET/PUT /api/workspace/settings/ (Phase 11). */
+export interface WorkspaceSettings {
+  id: string
+  name: string
+  legal_name: string
+  gstin: string
+  pan: string
+  timezone: string
+  address_line1: string
+  address_line2: string
+  city: string
+  state: string
+  pincode: string
+  country: string
+  phone: string
+  email: string
+  website: string
+  invoice_prefix: string
+  bill_prefix: string
+  est_prefix: string
+  next_invoice_number: number
+  next_bill_number: number
+  next_estimate_number: number
+  default_currency: string
+  /** null = no default; 0 = due on receipt; N = net N days. */
+  default_payment_terms_days: number | null
+  default_tax_rate_bps: number
+  reminder_window_days: number
+  /** Authenticated URL (versioned), or null when there's no logo. */
+  logo_url: string | null
+}
+
+export interface TaxRate {
+  id: string
+  name: string
+  rate_bps: number
+  is_default: boolean
+  is_active: boolean
+  created_at: string
+  updated_at: string
 }

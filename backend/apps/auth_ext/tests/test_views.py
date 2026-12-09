@@ -39,7 +39,7 @@ class TestFullFlow:
         assert body["workspace"]["name"] == "Acme Traders"
         assert body["workspace"]["timezone"] == "Asia/Kolkata"
         assert body["workspace"]["reminder_window_days"] == 7
-        assert body["workspace"]["base_currency"] == "INR"
+        assert body["workspace"]["default_currency"] == "INR"
         assert "password" not in body
         assert api_client.get("/api/auth/me/").status_code == 200
 

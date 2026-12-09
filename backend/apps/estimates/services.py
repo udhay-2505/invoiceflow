@@ -311,6 +311,11 @@ def detail_payload(estimate: Estimate) -> dict:
 def portal_payload(estimate: Estimate) -> dict:
     """What a client sees: no internal ids, no workspace id, no user data."""
     ws = estimate.workspace
+    logo = (
+        f"/api/estimate-portal/{estimate.share_token}/logo/?v={int(ws.updated_at.timestamp())}"
+        if ws.logo
+        else None
+    )
     return {
         "estimate_number": estimate.estimate_number,
         "estimate_date": estimate.estimate_date.isoformat(),
@@ -321,9 +326,13 @@ def portal_payload(estimate: Estimate) -> dict:
         "business": {
             "name": ws.name,
             "legal_name": ws.legal_name,
-            "address": ws.address,
+            "address": ws.full_address,
             "gstin": ws.gstin,
-            "logo_url": None,  # workspace logos arrive with Phase 11 (branding)
+            "logo_url": logo,  # served through the share token, never a workspace id
+            "phone": ws.phone,
+            "email": ws.email,
+            "website": ws.website,
+            "pan": ws.pan,
         },
         "line_items": [line_payload(line, public=True) for line in estimate.line_items.all()],
         **amounts_payload(estimate),
