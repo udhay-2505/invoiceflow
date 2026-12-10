@@ -47,9 +47,30 @@ export function downloadInvoicePdf(id: string) {
   return download(`/invoices/${id}/pdf/`, {}, 'invoice.pdf')
 }
 
-/** Download any authenticated API file (path as returned by the API, starting with /api/). */
-export function downloadApiFile(apiPath: string, fallbackName: string) {
-  return download(apiPath.replace(/^\/api/, ''), {}, fallbackName)
+export interface ApiFile {
+  blob: Blob
+  filename: string
+}
+
+/** Fetch an authenticated API file (path as the API returns it, starting with /api/) into
+ * memory, so it can be saved later without any network wait (see saveFile). */
+export async function fetchApiFile(apiPath: string, fallbackName: string): Promise<ApiFile> {
+  const response = await api.get<Blob>(apiPath.replace(/^\/api/, ''), { responseType: 'blob' })
+  return { blob: response.data, filename: filenameFrom(response.headers['content-disposition'], fallbackName) }
+}
+
+/** Save an in-memory file as a download. Synchronous: safe inside a click handler, and a
+ * blob download isn't a navigation, so a mailto: opened right after doesn't cancel it. */
+export function saveFile({ blob, filename }: ApiFile): void {
+  const href = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = href
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // Release the memory once the download has had time to start (cleanup only).
+  setTimeout(() => URL.revokeObjectURL(href), 60_000)
 }
 
 /** Pre-filled mailto: draft + PDF URL for the manual "Download & Email" flow. */

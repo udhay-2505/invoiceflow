@@ -260,3 +260,56 @@ class TestPdfSize:
         assert width <= 200 and height <= 80
         assert (width, height) == (142, 80)  # aspect ratio kept
         assert image.image.format == "JPEG"
+
+
+class TestMailtoLimits:
+    def test_body_under_1000_and_url_under_1500(
+        self, auth_client, customer, make_confirmed_invoice
+    ):
+        invoice = make_confirmed_invoice(party_obj=customer, description="Typical notes. " * 40)
+        data = auth_client.get(f"/api/invoices/{invoice['id']}/mailto/").json()["data"]
+        _, query = mailto_parts(data["mailto_url"])
+        assert len(query["body"]) < 1000
+        assert len(data["mailto_url"]) < 1500
+        assert data["pdf_url"].startswith("/api/invoices/") and data["pdf_url"].endswith("/pdf/")
+        assert auth_client.get(data["pdf_url"]).status_code == 200  # a real, working API path
+
+    def test_long_non_ascii_body_is_trimmed_to_fit(self):
+        from apps.workspaces.mailto import MAX_URL, mailto_url
+
+        url = mailto_url("a@example.com", "Invoice", "₹ " * 900)
+        assert len(url) <= MAX_URL
+        assert url.startswith("mailto:a@example.com?subject=Invoice&body=")
+
+    def test_estimate_pdf_url_works(self, auth_client, customer):
+        estimate = auth_client.post(
+            "/api/estimates/",
+            {
+                "party_id": str(customer.id),
+                "estimate_date": "2026-12-01",
+                "line_items": [{"description": "Design", "quantity": "1", "unit_price": "500"}],
+            },
+            format="json",
+        ).json()["data"]
+        data = auth_client.get(f"/api/estimates/{estimate['id']}/mailto/").json()["data"]
+        assert len(data["mailto_url"]) < 1500
+        assert auth_client.get(data["pdf_url"]).status_code == 200
+
+    def test_estimate_without_party_email(self, auth_client, user):
+        party = Party.objects.create(
+            workspace=user.profile.workspace,
+            type="customer",
+            display_name="No Email Co",
+        )
+        estimate = auth_client.post(
+            "/api/estimates/",
+            {
+                "party_id": str(party.id),
+                "estimate_date": "2026-12-01",
+                "line_items": [{"description": "Design", "quantity": "1", "unit_price": "500"}],
+            },
+            format="json",
+        ).json()["data"]
+        response = auth_client.get(f"/api/estimates/{estimate['id']}/mailto/")
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "party_has_no_email"

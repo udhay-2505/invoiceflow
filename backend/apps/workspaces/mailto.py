@@ -2,18 +2,24 @@
 
 mailto: can carry the recipient, subject and a PLAIN-TEXT body only: no HTML and no
 attachments (the user attaches the downloaded PDF). The body never contains portal links
-(on a local install they'd point to localhost) and is kept under MAX_BODY characters so
-the whole URL stays within what mail apps reliably accept (~2,000 characters).
+(on a local install they'd point to localhost). The body is kept under MAX_BODY characters
+and, if the encoded URL would still exceed MAX_URL (non-ASCII such as "₹" triples when
+percent-encoded), the body is trimmed further, so it stays well within what browsers and
+mail apps reliably accept (~2,000 characters).
 """
 
 from __future__ import annotations
 
+import logging
 from urllib.parse import quote
 
 from apps.workspaces.models import Workspace
 
-MAX_BODY = 1500
+MAX_BODY = 1000
+MAX_URL = 1500
 MAX_NOTES = 200
+
+logger = logging.getLogger(__name__)
 
 
 def truncate(text: str, limit: int) -> str:
@@ -46,10 +52,25 @@ def compose_body(
     return body[:MAX_BODY]
 
 
-def mailto_url(to: str, subject: str, body: str) -> str:
+def _encode(to: str, subject: str, body: str) -> str:
     """RFC 6068: everything percent-encoded, line breaks as %0D%0A."""
     return (
         f"mailto:{quote(to, safe='@')}"
         f"?subject={quote(subject, safe='')}"
         f"&body={quote(body.replace(chr(10), chr(13) + chr(10)), safe='')}"
     )
+
+
+def mailto_url(to: str, subject: str, body: str) -> str:
+    """The mailto: URL, trimming the body (from the end) until it fits in MAX_URL."""
+    body = body[:MAX_BODY]
+    url = _encode(to, subject, body)
+    original = len(url)
+    while len(url) > MAX_URL and body:
+        body = body[: max(0, len(body) - max(20, len(body) // 10))].rstrip()
+        url = _encode(to, subject, body + ("\n…" if body else ""))
+    if len(url) != original:
+        logger.warning("mailto URL trimmed from %d to %d characters", original, len(url))
+    else:
+        logger.info("mailto URL length: %d characters", len(url))
+    return url
