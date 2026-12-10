@@ -6,6 +6,7 @@ import { createPortalRazorpayOrder, verifyPortalPayment } from '../../api/invoic
 import type { RazorpayPaymentResponse } from '../../types/api'
 
 const CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js'
+const NOT_ENABLED = 'Online payments are not enabled. Please contact us to pay via bank transfer or UPI.'
 
 interface RazorpayCheckout {
   open: () => void
@@ -51,7 +52,8 @@ function loadCheckout(): Promise<void> {
 }
 
 /**
- * Portal "Pay Now": creates a Razorpay order for the balance, opens Razorpay Checkout,
+ * Portal "Pay Now" (always shown while something is due). When online payment is off it
+ * only shows how else to pay; otherwise it creates a Razorpay order for the balance, opens Razorpay Checkout,
  * and on success has the server check the signature. The payment itself is recorded by
  * Razorpay's webhook, so the page refreshes a few times to pick it up.
  */
@@ -59,14 +61,17 @@ export function PayNowButton({
   token,
   workspaceName,
   invoiceNumber,
+  razorpayEnabled,
 }: {
   token: string
   workspaceName: string
   invoiceNumber: string | null
+  /** From the portal API; when false the button only explains how else to pay. */
+  razorpayEnabled: boolean
 }) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null)
+  const [message, setMessage] = useState<{ text: string; tone: 'success' | 'info' | 'error' } | null>(null)
   const timers = useRef<number[]>([])
 
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
@@ -91,6 +96,11 @@ export function PayNowButton({
 
   const handlePayNow = async () => {
     if (busy) return
+    if (!razorpayEnabled) {
+      // Shown even when online payment is off: explain instead of starting a payment.
+      setMessage({ text: NOT_ENABLED, tone: 'info' })
+      return
+    }
     setBusy(true)
     setMessage(null)
     try {
@@ -131,8 +141,8 @@ export function PayNowButton({
       </button>
       {message && (
         <p
-          className={message.tone === 'success' ? 'portal-banner portal-banner-success' : 'form-error'}
-          role={message.tone === 'success' ? 'status' : 'alert'}
+          className={message.tone === 'error' ? 'form-error' : `portal-banner portal-banner-${message.tone}`}
+          role={message.tone === 'error' ? 'alert' : 'status'}
         >
           {message.text}
         </p>

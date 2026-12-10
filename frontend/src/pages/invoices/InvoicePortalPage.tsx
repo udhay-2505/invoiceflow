@@ -38,8 +38,9 @@ export default function InvoicePortalPage() {
   const outstanding = invoice.outstanding && invoice.outstanding !== '0.00' ? invoice.outstanding : null
   const overdue = !paid && invoice.timing_status === 'overdue'
   const hasLines = invoice.line_items.length > 0
-  // Phase 14: online payment when the server allows it and something is still due.
-  const canPayOnline = data.razorpay_enabled && !paid && outstanding !== null
+  // Pay Now shows whenever something is still due; with online payment off it only
+  // explains how else to pay (razorpay_enabled comes from the portal API).
+  const canPayOnline = !paid && outstanding !== null
 
   return (
     <main className="portal-page">
@@ -175,7 +176,12 @@ export default function InvoicePortalPage() {
 
         <div className="form-actions">
           {canPayOnline && (
-            <PayNowButton token={token} workspaceName={workspace.name} invoiceNumber={invoice.invoice_number} />
+            <PayNowButton
+              token={token}
+              workspaceName={workspace.name}
+              invoiceNumber={invoice.invoice_number}
+              razorpayEnabled={data.razorpay_enabled}
+            />
           )}
           <a className={canPayOnline ? 'btn-secondary' : 'btn-primary'} href={invoice.pdf_url}>
             Download PDF
