@@ -33,6 +33,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   card: 'Card',
   cheque: 'Cheque',
   other: 'Other',
+  online: 'Online (Razorpay)',
 }
 
 export function formatAmount(amount: string | null | undefined, currency = 'INR'): string {

@@ -115,6 +115,23 @@ Other providers work the same way (for SendGrid: `EMAIL_HOST=smtp.sendgrid.net`,
 `EMAIL_HOST_USER=apikey`, `EMAIL_HOST_PASSWORD=<API key>`). Links to the online invoice
 page are only included when `FRONTEND_URL` is a public address, not `localhost`.
 
+## Online payments (Razorpay)
+
+Off by default. When it is on, the online invoice page (the link in invoice emails) shows a
+**Pay Now** button for unpaid receivable INR invoices; the client pays in Razorpay's own
+window and the payment is recorded automatically.
+
+1. In the Razorpay Dashboard (start in **Test mode**) create an API key.
+2. Under **Webhooks** add `https://<public address of the backend>/api/webhooks/razorpay/`
+   with the `payment.captured` event and a secret of your choice.
+3. In `backend/.env` set `RAZORPAY_ENABLED=true`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
+   and `RAZORPAY_WEBHOOK_SECRET`, then restart Django. Settings → Online Payments shows
+   "Enabled".
+
+Payments are recorded only from the webhook (after its signature is checked), so the backend
+must be reachable from the internet: on a local machine use a tunnel such as ngrok and use
+its URL in step 2. Only the key id is ever sent to the browser.
+
 ## Running tests
 
 ```bash
@@ -161,6 +178,9 @@ All configuration comes from `backend/.env` (template: `backend/.env.example`). 
 | `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | *(empty)* | SMTP login (Gmail: your address + an app password). Both set = real sending. |
 | `EMAIL_BACKEND` | *(auto)* | Optional override; by default SMTP when the login is set, otherwise console (print only). |
 | `DEFAULT_FROM_EMAIL` / `DEFAULT_FROM_NAME` | your address / your company | Sender shown on emails (defaults to `EMAIL_HOST_USER` / InvoiceFlow). |
+| `RAZORPAY_ENABLED` | `False` | Turns online payments on (also needs the two keys below). |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | *(empty)* | Razorpay API key; only the key id reaches the browser. |
+| `RAZORPAY_WEBHOOK_SECRET` | *(empty)* | Secret set on the Razorpay webhook; webhooks with a wrong signature are rejected. |
 | `FRONTEND_URL` | `http://localhost:5173` | Public address of the app; portal links go into emails only when it isn't localhost. |
 | `GEMINI_MODEL` | `gemini-3.5-flash` | Gemini model used for extraction (also the default). Older models such as `gemini-2.0-flash` and `gemini-2.5-flash` are no longer available to new API users. |
 

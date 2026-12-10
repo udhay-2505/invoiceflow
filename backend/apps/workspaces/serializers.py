@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from zoneinfo import available_timezones
 
+from django.conf import settings
 from rest_framework import serializers
 
 from apps.parties.validators import (
@@ -16,6 +17,7 @@ from apps.parties.validators import (
 )
 from apps.workspaces.email import email_configured
 from apps.workspaces.models import Workspace, WorkspaceTaxRate
+from services import razorpay_service
 
 PREFIX_RE = re.compile(r"^[A-Za-z0-9-]{1,10}$")
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
@@ -81,6 +83,9 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
     # Read-only: True when emails would really be sent (not just printed to the terminal).
     email_configured = serializers.SerializerMethodField()
+    # Online payments (Phase 14): server-side flag + the PUBLIC key id, masked. Never secrets.
+    razorpay_enabled = serializers.SerializerMethodField()
+    razorpay_key_id_masked = serializers.SerializerMethodField()
     next_invoice_number = serializers.IntegerField(min_value=1, required=False)
     next_bill_number = serializers.IntegerField(min_value=1, required=False)
     next_estimate_number = serializers.IntegerField(min_value=1, required=False)
@@ -92,8 +97,21 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Workspace
-        fields = ["id", *SETTINGS_FIELDS, "logo_url", "email_configured"]
-        read_only_fields = ["id", "logo_url", "email_configured"]
+        fields = [
+            "id",
+            *SETTINGS_FIELDS,
+            "logo_url",
+            "email_configured",
+            "razorpay_enabled",
+            "razorpay_key_id_masked",
+        ]
+        read_only_fields = [
+            "id",
+            "logo_url",
+            "email_configured",
+            "razorpay_enabled",
+            "razorpay_key_id_masked",
+        ]
         extra_kwargs = {
             field: {"required": False, "allow_blank": True}
             for field in (
@@ -117,6 +135,14 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
 
     def get_email_configured(self, workspace: Workspace) -> bool:
         return email_configured()
+
+    def get_razorpay_enabled(self, workspace: Workspace) -> bool:
+        return razorpay_service.is_enabled()
+
+    def get_razorpay_key_id_masked(self, workspace: Workspace) -> str | None:
+        if not razorpay_service.is_enabled():
+            return None
+        return razorpay_service.mask_key_id(settings.RAZORPAY_KEY_ID)
 
     # --- field validation --------------------------------------------------------------
 

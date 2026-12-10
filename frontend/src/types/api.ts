@@ -236,7 +236,7 @@ export interface ExtractionResponse {
   invoice: Invoice
 }
 
-export type PaymentMethod = 'cash' | 'upi' | 'bank_transfer' | 'card' | 'cheque' | 'other'
+export type PaymentMethod = 'cash' | 'upi' | 'bank_transfer' | 'card' | 'cheque' | 'other' | 'online'
 
 /** Derived, never stored. Decimal strings; outstanding is floored at 0. */
 export interface Balance {
@@ -467,6 +467,29 @@ export interface WorkspaceSettings {
   logo_url: string | null
   /** True when emails are really sent (SMTP set up), not just printed to the terminal. */
   email_configured: boolean
+  /** Online payments (Phase 14): enabled on the server (flag + keys). */
+  razorpay_enabled: boolean
+  /** The PUBLIC key id, masked (e.g. rzp_test_••••1234); null when disabled. */
+  razorpay_key_id_masked: string | null
+}
+
+/** POST /api/invoice-portal/{token}/razorpay-order/ (and /api/invoices/{id}/razorpay-order/) */
+export interface RazorpayOrderDetails {
+  razorpay_order_id: string
+  /** Integer paise: Razorpay Checkout takes the amount in paise. */
+  amount_paise: number
+  amount: string
+  currency: string
+  /** Public key id only; the secret never reaches the browser. */
+  key_id: string
+  prefill_email?: string | null
+}
+
+/** What Razorpay Checkout passes to its success handler. */
+export interface RazorpayPaymentResponse {
+  razorpay_order_id: string
+  razorpay_payment_id: string
+  razorpay_signature: string
 }
 
 export interface TaxRate {
@@ -539,6 +562,8 @@ export interface PortalInvoiceDetail {
 export interface PortalInvoice {
   invoice: PortalInvoiceDetail
   workspace: PortalWorkspace
+  /** Phase 14: this invoice can be paid online (Razorpay on, receivable, INR). */
+  razorpay_enabled: boolean
 }
 
 /** GET /api/client-portal/{token}/ */

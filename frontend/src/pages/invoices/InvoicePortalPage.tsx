@@ -6,6 +6,7 @@ import { formatDate } from '../../utils/dates'
 import { EstimateLinesTable } from '../estimates/components'
 import { PortalBrand, PortalContactFooter, PortalStatusBadge } from '../portal/components'
 import { formatAmount, PAYMENT_METHOD_LABELS } from './format'
+import { PayNowButton } from './PayNowButton'
 
 /** /invoice-portal/:token — public, read-only view of one invoice (no app shell). */
 export default function InvoicePortalPage() {
@@ -37,6 +38,8 @@ export default function InvoicePortalPage() {
   const outstanding = invoice.outstanding && invoice.outstanding !== '0.00' ? invoice.outstanding : null
   const overdue = !paid && invoice.timing_status === 'overdue'
   const hasLines = invoice.line_items.length > 0
+  // Phase 14: online payment when the server allows it and something is still due.
+  const canPayOnline = data.razorpay_enabled && !paid && outstanding !== null
 
   return (
     <main className="portal-page">
@@ -171,7 +174,10 @@ export default function InvoicePortalPage() {
         )}
 
         <div className="form-actions">
-          <a className="btn-primary" href={invoice.pdf_url}>
+          {canPayOnline && (
+            <PayNowButton token={token} workspaceName={workspace.name} invoiceNumber={invoice.invoice_number} />
+          )}
+          <a className={canPayOnline ? 'btn-secondary' : 'btn-primary'} href={invoice.pdf_url}>
             Download PDF
           </a>
         </div>

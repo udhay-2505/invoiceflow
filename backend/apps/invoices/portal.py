@@ -117,7 +117,11 @@ def invoice_public(invoice: Invoice) -> dict:
 
 def payload(invoice: Invoice) -> dict:
     """GET /api/invoice-portal/{token}/ (Phase 13 shape): {"invoice": …, "workspace": …}."""
+    from apps.payments.online import payable_online
+
     return {
         "invoice": invoice_public(invoice),
         "workspace": workspace_public(invoice.workspace, logo_url(invoice)),
+        # Phase 14: whether this invoice can be paid online (feature on, receivable, INR).
+        "razorpay_enabled": payable_online(invoice),
     }

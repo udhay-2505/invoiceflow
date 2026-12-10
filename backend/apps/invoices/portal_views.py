@@ -3,6 +3,9 @@
 GET /api/invoice-portal/{token}/        invoice details (no internal ids)
 GET /api/invoice-portal/{token}/logo/   the sender's logo
 GET /api/invoice-portal/{token}/pdf/    the branded invoice PDF
+POST /api/invoice-portal/{token}/razorpay-order/     Razorpay order for the balance
+POST /api/invoice-portal/{token}/payment-callback/   checks Checkout's signature only (the
+                                                     webhook records the payment)
 """
 
 from __future__ import annotations
@@ -17,7 +20,10 @@ from rest_framework.response import Response
 from apps.auth_ext.views import PublicAPIView
 from apps.invoices import portal
 from apps.invoices.pdf import render_invoice_pdf
+from apps.payments import online
+from apps.payments.models import RazorpayOrder
 from apps.workspaces.logo import logo_response
+from services import razorpay_service
 
 
 def gone() -> Response:
@@ -61,3 +67,51 @@ class InvoicePortalPdfView(PublicAPIView):
         response["Content-Disposition"] = f'attachment; filename="invoice-{name}.pdf"'
         response["Cache-Control"] = "private, no-store"
         return response
+
+
+class InvoicePortalRazorpayOrderView(PublicAPIView):
+    """Create (or reuse) a Razorpay order so the client can pay from the portal."""
+
+    def post(self, request: Request, token: str):
+        try:
+            invoice = portal.invoice_for_token(token)
+        except portal.InvalidInvoiceToken:
+            return gone()
+        try:
+            order = online.create_order_for(invoice)
+        except online.OnlinePaymentError as exc:
+            return Response(
+                {"error": {"message": exc.message, "code": exc.code}}, status=exc.status
+            )
+        body = online.order_payload(order)
+        body["prefill_email"] = (invoice.party.email if invoice.party else "") or None
+        return Response({"data": body})
+
+
+class InvoicePortalPaymentCallbackView(PublicAPIView):
+    """Checkout's success handler posts here. Only the signature is checked, so the page can
+    say "payment successful"; the Payment itself is recorded by the verified webhook."""
+
+    def post(self, request: Request, token: str):
+        try:
+            invoice = portal.invoice_for_token(token)
+        except portal.InvalidInvoiceToken:
+            return gone()
+        data = request.data if isinstance(request.data, dict) else {}
+        order_id = str(data.get("razorpay_order_id") or "")
+        payment_id = str(data.get("razorpay_payment_id") or "")
+        signature = str(data.get("razorpay_signature") or "")
+        belongs = RazorpayOrder.objects.filter(
+            workspace_id=invoice.workspace_id, invoice=invoice, razorpay_order_id=order_id
+        ).exists()
+        if not belongs or not razorpay_service.verify_signature(order_id, payment_id, signature):
+            return Response(
+                {
+                    "error": {
+                        "message": "The payment could not be verified.",
+                        "code": "invalid_signature",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"data": {"status": "verified"}})

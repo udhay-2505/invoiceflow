@@ -3,7 +3,9 @@ from rest_framework.routers import DefaultRouter
 
 from apps.invoices.portal_views import (
     InvoicePortalLogoView,
+    InvoicePortalPaymentCallbackView,
     InvoicePortalPdfView,
+    InvoicePortalRazorpayOrderView,
     InvoicePortalView,
 )
 from apps.invoices.views import InvoiceViewSet
@@ -22,5 +24,15 @@ urlpatterns = [
     ),
     path(
         "invoice-portal/<str:token>/pdf/", InvoicePortalPdfView.as_view(), name="invoice-portal-pdf"
+    ),
+    path(
+        "invoice-portal/<str:token>/razorpay-order/",
+        InvoicePortalRazorpayOrderView.as_view(),
+        name="invoice-portal-razorpay-order",
+    ),
+    path(
+        "invoice-portal/<str:token>/payment-callback/",
+        InvoicePortalPaymentCallbackView.as_view(),
+        name="invoice-portal-payment-callback",
     ),
 ]

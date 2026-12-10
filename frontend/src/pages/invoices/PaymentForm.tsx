@@ -202,7 +202,10 @@ export function PaymentForm({
         <label className="field">
           <span>Method *</span>
           <select {...register('method', { required: 'Choose a method.' })}>
-            {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
+            {/* "Online" payments are recorded by the Razorpay webhook, not entered by hand. */}
+            {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[])
+              .filter((m) => m !== 'online' || payment?.method === 'online')
+              .map((m) => (
               <option key={m} value={m}>
                 {PAYMENT_METHOD_LABELS[m]}
               </option>

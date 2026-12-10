@@ -6,6 +6,7 @@ const TABS = [
   ['/settings/tax-rates', 'Tax Rates'],
   ['/settings/reminders', 'Reminders'],
   ['/settings/custom-fields', 'Custom Fields'],
+  ['/settings/online-payments', 'Online Payments'],
   ['/audit-log', 'Audit Log'],
 ] as const
 

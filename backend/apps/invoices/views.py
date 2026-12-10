@@ -26,6 +26,7 @@ from apps.invoices.serializers import (
     LineItemsReplaceSerializer,
     ManualInvoiceSerializer,
 )
+from apps.payments import online
 from apps.payments.services import paid_total
 from apps.workspaces.audit import diff, log_action
 from apps.workspaces.email import (
@@ -122,6 +123,7 @@ class InvoiceViewSet(
     POST   /api/invoices/{id}/send/     email the invoice (PDF attached) to the party; 503
                                         email_not_configured on the console backend, where
                                         nothing is sent or recorded
+    POST   /api/invoices/{id}/razorpay-order/  Razorpay order for the balance (Phase 14)
     GET    /api/invoices/{id}/email-log/  invoice emails and automated reminders sent
     PUT    /api/invoices/{id}/line-items/  replace the lines and recompute the totals; 405
                                         while archived; 409 if the new total is below the
@@ -342,6 +344,18 @@ class InvoiceViewSet(
             invoice.save(update_fields=["email_sent_at", "updated_at"])
         log_action(request, invoice, "emailed", {"to": to})
         return Response({"sent_to": to, "sent_at": invoice.email_sent_at.isoformat()})
+
+    @action(detail=True, methods=["post"], url_path="razorpay-order")
+    def razorpay_order(self, request: Request, pk=None) -> Response:
+        """Create (or reuse) a Razorpay order for the invoice's balance (Phase 14)."""
+        invoice = self.get_object()  # workspace-scoped: another workspace's invoice -> 403
+        try:
+            order = online.create_order_for(invoice)
+        except online.OnlinePaymentError as exc:
+            return Response(
+                {"error": {"message": exc.message, "code": exc.code}}, status=exc.status
+            )
+        return Response(online.order_payload(order))
 
     @action(detail=True, methods=["get"], url_path="email-log")
     def email_log(self, request: Request, pk=None) -> Response:

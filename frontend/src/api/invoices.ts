@@ -2,6 +2,8 @@ import axios from 'axios'
 import type {
   EmailLogEntry,
   PortalInvoice,
+  RazorpayOrderDetails,
+  RazorpayPaymentResponse,
   SendResult,
   ApiPage,
   ApiSuccess,
@@ -193,4 +195,19 @@ export async function getInvoiceEmailLog(id: string): Promise<EmailLogEntry[]> {
 export async function getPortalInvoice(token: string): Promise<PortalInvoice> {
   const { data } = await api.get<ApiSuccess<PortalInvoice>>(`/invoice-portal/${encodeURIComponent(token)}/`)
   return data.data
+}
+
+// --- online payments (Phase 14) -----------------------------------------------------------
+
+/** Create (or reuse) a Razorpay order for the invoice's balance, from the public portal. */
+export async function createPortalRazorpayOrder(token: string): Promise<RazorpayOrderDetails> {
+  const { data } = await api.post<ApiSuccess<RazorpayOrderDetails>>(
+    `/invoice-portal/${encodeURIComponent(token)}/razorpay-order/`,
+  )
+  return data.data
+}
+
+/** Ask the server to check Checkout's signature (the webhook records the payment). */
+export async function verifyPortalPayment(token: string, body: RazorpayPaymentResponse): Promise<void> {
+  await api.post(`/invoice-portal/${encodeURIComponent(token)}/payment-callback/`, body)
 }
