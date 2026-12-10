@@ -1,7 +1,9 @@
 import { errorMessage } from '../../api/client'
-import { useInvoiceEmailLog, useSendInvoice } from '../../hooks/useInvoices'
+import { useQueryClient } from '@tanstack/react-query'
+import { downloadInvoicePdf } from '../../api/exports'
+import { INVOICES_KEY, useInvoiceEmailLog, useSendInvoice } from '../../hooks/useInvoices'
 import type { Invoice } from '../../types/api'
-import { EmailButtons } from './EmailButtons'
+import { SendEmailButton } from './SendEmailButton'
 
 const REMINDER_LABELS = { due_soon: 'Reminder (due soon)', due_today: 'Reminder (due today)', overdue: 'Reminder (overdue)' }
 
@@ -9,18 +11,25 @@ function formatTimestamp(iso: string): string {
   return new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-/** "Send Email" + "Download & Email" for a confirmed, non-archived invoice. */
+/** "Send Invoice" (backend email, PDF attached) for a confirmed, non-archived invoice. */
 export function SendInvoiceButton({ invoice }: { invoice: Invoice }) {
   const send = useSendInvoice(invoice.id)
+  const queryClient = useQueryClient()
   if (invoice.review_status !== 'confirmed' || invoice.is_archived) return null
   return (
-    <EmailButtons
-      kind="invoices"
-      id={invoice.id}
-      number={invoice.invoice_number ?? ''}
+    <SendEmailButton
+      noun="Invoice"
       partyEmail={invoice.party?.email?.trim() ?? ''}
-      send={() => send.mutateAsync()}
-      sending={send.isPending}
+      alreadySent={Boolean(invoice.email_sent_at)}
+      send={async () => {
+        const result = await send.mutateAsync()
+        // Show "Last emailed" right away (the refetch the mutation triggers confirms it).
+        queryClient.setQueryData<Invoice>([...INVOICES_KEY, 'detail', invoice.id], (old) =>
+          old ? { ...old, email_sent_at: result.sent_at } : old,
+        )
+        return result
+      }}
+      downloadPdf={() => downloadInvoicePdf(invoice.id)}
     />
   )
 }

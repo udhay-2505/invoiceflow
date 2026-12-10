@@ -13,8 +13,8 @@ Authenticated (workspace-scoped; another workspace's estimate is 403):
     POST   /api/estimates/{id}/mark-rejected/  sent/expired -> rejected
     POST   /api/estimates/{id}/convert/        draft/sent/accepted -> converted (new invoice)
     POST   /api/estimates/{id}/send-email/     email the estimate (PDF attached) to the party
-                                        (draft -> sent); 503 + mailto_url on the console backend
-    GET    /api/estimates/{id}/mailto/         pre-filled mailto: draft + PDF URL (manual flow)
+                                        (draft -> sent); 503 email_not_configured on the
+                                        console backend, where nothing is sent or changed
     GET    /api/estimates/{id}/pdf/
 
 Public (no login; CSRF still required on POST):
@@ -267,29 +267,11 @@ class EstimateViewSet(
             estimate = services.send_estimate_email(estimate, to)
         except services.EmailNotConfigured:
             # Only printed to the terminal: not "sent", nothing recorded or changed.
-            return not_configured_response(services.estimate_mailto(estimate, to))
+            return not_configured_response()
         except services.EmailNotSent:
             return send_failed_response()
         log_action(request, estimate, "emailed", {"to": to})
         return Response({"sent_to": to, "sent_at": timezone.now().isoformat()})
-
-    @action(detail=True, methods=["get"])
-    def mailto(self, request: Request, pk=None) -> Response:
-        """A pre-filled draft for the user's own mail app + the PDF to attach."""
-        estimate = self.get_object()
-        if services.status_of(estimate) == "converted":
-            raise Conflict(services.BLOCKED_MESSAGES["converted"])
-        to = (estimate.party.email if estimate.party else "").strip()
-        if not to:
-            return no_email_response("this estimate's party")
-        return Response(
-            {
-                "mailto_url": services.estimate_mailto(estimate, to),
-                "pdf_url": f"/api/estimates/{estimate.pk}/pdf/",
-                "party_email": to,
-                "estimate_number": estimate.estimate_number,
-            }
-        )
 
     @action(detail=True, methods=["post"])
     def convert(self, request: Request, pk=None) -> Response:

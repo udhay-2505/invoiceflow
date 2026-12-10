@@ -2765,7 +2765,17 @@ th.num .th-sort {
   font-size: 0.875rem;
 }
 
-.inline-problem {
-  align-self: center;
-  max-width: 22rem;
+/* Button with a leading icon (e.g. "Send Invoice"). */
+.btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.btn-with-icon .spinner {
+  margin-right: 0;
+}
+
+.btn-icon {
+  flex-shrink: 0;
 }

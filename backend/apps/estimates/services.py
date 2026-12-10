@@ -280,36 +280,6 @@ def send_estimate_email(estimate: Estimate, to: str) -> Estimate:
     return estimate
 
 
-def estimate_mailto(estimate: Estimate, to: str) -> str:
-    """A pre-filled plain-text draft for the user's own mail app (they attach the PDF)."""
-    from apps.invoices.emails import money, nice_date
-    from apps.workspaces import mailto
-
-    ws = estimate.workspace
-    party = estimate.party.display_name if estimate.party else ""
-    body = mailto.compose_body(
-        head=[
-            f"Hello{' ' + party if party else ''},",
-            "",
-            f"Here is estimate {estimate.estimate_number} from {ws.legal_name or ws.name}.",
-        ],
-        details=[
-            ("Estimate number", estimate.estimate_number),
-            ("Date", nice_date(estimate.estimate_date)),
-            ("Valid until", nice_date(estimate.valid_until)),
-            ("Total", money(estimate.total_paise, estimate.currency)),
-        ],
-        notes=estimate.notes,
-        tail=[
-            "Please find the estimate PDF attached. Reply to this email to accept it or "
-            "if you have any questions.",
-            "",
-            *mailto.sign_off(ws),
-        ],
-    )
-    return mailto.mailto_url(to, estimate_subject(estimate), body)
-
-
 def convert_to_invoice(estimate: Estimate, user) -> Invoice:
     """draft/sent/accepted -> converted: create a confirmed incoming invoice from the
     estimate's lines (totals recomputed server-side) and link it."""

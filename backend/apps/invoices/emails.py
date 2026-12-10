@@ -1,4 +1,4 @@
-"""Invoice emails: "invoice sent", payment reminders and the mailto: draft.
+"""Invoice emails: "invoice sent" and payment reminders.
 
 Real emails carry the invoice PDF as an attachment. Portal links (and the remote logo,
 which is served through the portal link) are included only when FRONTEND_URL is a public
@@ -14,7 +14,6 @@ from apps.invoices import portal
 from apps.invoices.models import Invoice
 from apps.invoices.pdf import render_invoice_pdf
 from apps.invoices.services import status_for
-from apps.workspaces import mailto
 from apps.workspaces.email import get_portal_url, public_url, render_email, send_email
 from apps.workspaces.models import Workspace
 from utils.money import format_inr
@@ -106,29 +105,6 @@ def send_invoice_email(invoice: Invoice, to: str) -> dict:
         attachments=[invoice_attachment(invoice)],
         reply_to=ws.email or None,
     )
-
-
-def invoice_mailto(invoice: Invoice, to: str) -> str:
-    """A pre-filled plain-text draft for the user's own mail app (they attach the PDF)."""
-    ws = invoice.workspace
-    _, outstanding = _amounts(invoice)
-    party = invoice.party.display_name if invoice.party else ""
-    body = mailto.compose_body(
-        head=[
-            f"Hello{' ' + party if party else ''},",
-            "",
-            f"Here is invoice {invoice.invoice_number or ''} from {ws.legal_name or ws.name}.",
-        ],
-        details=[
-            ("Invoice number", invoice.invoice_number or "—"),
-            ("Invoice date", nice_date(invoice.invoice_date)),
-            ("Due date", nice_date(invoice.due_date)),
-            ("Amount due", money(outstanding, invoice.currency)),
-        ],
-        notes=invoice.description,
-        tail=["Please find the invoice PDF attached.", "", *mailto.sign_off(ws)],
-    )
-    return mailto.mailto_url(to, invoice_subject(invoice), body)
 
 
 def _plural(days: int) -> str:

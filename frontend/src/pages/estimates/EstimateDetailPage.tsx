@@ -13,7 +13,7 @@ import {
   useSendEstimateEmail,
 } from '../../hooks/useEstimates'
 import { formatDate } from '../../utils/dates'
-import { EmailButtons } from '../invoices/EmailButtons'
+import { SendEmailButton } from '../invoices/SendEmailButton'
 import { EstimateLinesTable, EstimateStatusBadge } from './components'
 import { CAN } from './labels'
 
@@ -114,13 +114,13 @@ export default function EstimateDetailPage() {
             </button>
           )}
           {canEmail && (
-            <EmailButtons
-              kind="estimates"
-              id={estimate.id}
-              number={estimate.estimate_number}
+            <SendEmailButton
+              noun="Estimate"
               partyEmail={partyEmail}
+              alreadySent={false}
               send={() => sendEmail.mutateAsync(estimate.id)}
-              sending={sendEmail.isPending}
+              downloadPdf={() => downloadEstimatePdf(estimate.id, estimate.estimate_number)}
+              disabled={busy && !sendEmail.isPending}
             />
           )}
           {CAN.accept(status) && (

@@ -89,10 +89,9 @@ every invoice, and audit-log entries.
 
 ## Sending real emails
 
-Out of the box no email leaves your computer: emails are printed to the Django terminal, and
-**Send Email** in the app says so instead of pretending it worked. You can always use
-**Download & Email**: it downloads the PDF and opens your own mail app with a pre-filled
-draft (attach the PDF before sending).
+Out of the box no email leaves your computer: emails are printed to the Django terminal.
+**Send Invoice** / **Send Estimate** in the app says so ("Email not configured") instead of
+pretending it worked, and downloads the PDF so you can send it from your own email.
 
 To have InvoiceFlow send emails itself (with the PDF attached) through Gmail:
 

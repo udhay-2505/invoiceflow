@@ -116,20 +116,18 @@ def send_email(
 
 NOT_CONFIGURED_DETAIL = (
     "No email server is configured. Set EMAIL_HOST_USER and EMAIL_HOST_PASSWORD in .env to "
-    "send real emails, or use the 'Download & Email' button to send manually."
+    "send real emails, or download the PDF and send it manually."
 )
 
 
-def not_configured_response(mailto: str):
-    """503: only the console backend is set up, so nothing was sent (and nothing recorded).
-    Carries a ready-made mailto: draft for the manual flow."""
+def not_configured_response():
+    """503: only the console backend is set up, so nothing was sent (and nothing recorded)."""
     from rest_framework import status
     from rest_framework.response import Response
 
     return Response(
         {
             "error": {"message": NOT_CONFIGURED_DETAIL, "code": "email_not_configured"},
-            "mailto_url": mailto,
         },
         status=status.HTTP_503_SERVICE_UNAVAILABLE,
     )

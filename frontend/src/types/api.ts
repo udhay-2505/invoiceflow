@@ -469,16 +469,6 @@ export interface WorkspaceSettings {
   email_configured: boolean
 }
 
-/** GET /api/invoices/{id}/mailto/ and /api/estimates/{id}/mailto/ */
-export interface MailtoDraft {
-  mailto_url: string
-  /** Authenticated PDF download URL (under /api). */
-  pdf_url: string
-  party_email: string
-  invoice_number?: string | null
-  estimate_number?: string
-}
-
 export interface TaxRate {
   id: string
   name: string
