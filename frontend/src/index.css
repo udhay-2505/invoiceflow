@@ -2764,3 +2764,8 @@ th.num .th-sort {
   color: #2563eb;
   font-size: 0.875rem;
 }
+
+.inline-problem {
+  align-self: center;
+  max-width: 22rem;
+}

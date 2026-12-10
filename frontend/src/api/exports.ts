@@ -1,4 +1,5 @@
 import type { InvoiceListParams } from './invoices'
+import type { ApiSuccess, MailtoDraft } from '../types/api'
 import { api } from './client'
 
 export interface PaymentExportParams {
@@ -44,4 +45,15 @@ export function exportPaymentsCsv(params: PaymentExportParams) {
 /** Branded PDF of a confirmed invoice ("TAX INVOICE" / "BILL"). */
 export function downloadInvoicePdf(id: string) {
   return download(`/invoices/${id}/pdf/`, {}, 'invoice.pdf')
+}
+
+/** Download any authenticated API file (path as returned by the API, starting with /api/). */
+export function downloadApiFile(apiPath: string, fallbackName: string) {
+  return download(apiPath.replace(/^\/api/, ''), {}, fallbackName)
+}
+
+/** Pre-filled mailto: draft + PDF URL for the manual "Download & Email" flow. */
+export async function getMailtoDraft(kind: 'invoices' | 'estimates', id: string): Promise<MailtoDraft> {
+  const { data } = await api.get<ApiSuccess<MailtoDraft>>(`/${kind}/${id}/mailto/`)
+  return data.data
 }

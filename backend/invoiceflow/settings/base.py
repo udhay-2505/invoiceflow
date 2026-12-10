@@ -16,10 +16,6 @@ env = environ.Env(
     GEMINI_API_KEY=(str, ""),
     GEMINI_MODEL=(str, "gemini-3.5-flash"),
     PASSWORD_RESET_TIMEOUT=(int, 60 * 60),
-    EMAIL_BACKEND=(str, "services.email_backends.ConsoleEmailBackend"),
-    SENDGRID_API_KEY=(str, ""),
-    DEFAULT_FROM_EMAIL=(str, "noreply@invoiceflow.app"),
-    DEFAULT_FROM_NAME=(str, "InvoiceFlow"),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -70,15 +66,32 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 PASSWORD_RESET_TIMEOUT = env("PASSWORD_RESET_TIMEOUT")  # seconds
-# Base of links we hand out (password reset, invoice/estimate portal links in emails).
-FRONTEND_URL = env("FRONTEND_URL", default=env("ALLOWED_ORIGIN")).rstrip("/")
+# Base of links we hand out (password reset, portal links in emails). Portal links are left
+# out of emails while this is a localhost address (clients couldn't open them).
+FRONTEND_URL = env(
+    "FRONTEND_URL", default=env("ALLOWED_ORIGIN", default="http://localhost:5173")
+).rstrip("/")
 
-# Email (Phase 12). Console backend by default: emails print to the server log in dev.
-# Production (settings/production.py) sends through SendGrid's SMTP relay.
-EMAIL_BACKEND = env("EMAIL_BACKEND")
-SENDGRID_API_KEY = env("SENDGRID_API_KEY")
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
-DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME")
+# Email — all from .env, in every environment (any SMTP server: Gmail, Outlook, SendGrid…).
+# With no EMAIL_BACKEND set: real SMTP once EMAIL_HOST_USER and EMAIL_HOST_PASSWORD are
+# filled in, otherwise the console backend (prints emails to the terminal, sends nothing).
+# The console backend is Windows-safe (Django's own fails on "₹" in cp1252 consoles).
+EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default=(
+        "django.core.mail.backends.smtp.EmailBackend"
+        if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD
+        else "services.email_backends.ConsoleEmailBackend"
+    ),
+)
+# Sender address; falls back to EMAIL_HOST_USER (Gmail sends as the signed-in account anyway).
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="") or EMAIL_HOST_USER
+DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME", default="InvoiceFlow")
 EMAIL_TIMEOUT = 15  # seconds; sending happens inside the request
 
 # Templates: only used for emails (apps/*/templates/email/); autoescaping stays on.

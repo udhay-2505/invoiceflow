@@ -213,13 +213,23 @@ class EmailNotSent(Exception):
     pass
 
 
-def send_estimate_email(estimate: Estimate, to: str) -> Estimate:
-    """Email the estimate with its portal link; marks a draft as sent. Reuses the current
-    link while it has ≥7 days left. Nothing is saved if the email fails (EmailNotSent)."""
-    from django.conf import settings
+class EmailNotConfigured(Exception):
+    """Only the console backend is set up: nothing would reach the client."""
 
-    from apps.invoices.emails import business_context, money, nice_date
-    from apps.workspaces.email import render_email, send_email
+
+def estimate_subject(estimate: Estimate) -> str:
+    ws = estimate.workspace
+    return f"Estimate {estimate.estimate_number} from {ws.legal_name or ws.name}"
+
+
+def send_estimate_email(estimate: Estimate, to: str) -> Estimate:
+    """Email the estimate with its PDF attached (and its portal link when FRONTEND_URL is
+    public); marks a draft as sent. Reuses the current link while it has ≥7 days left.
+    Nothing is saved unless the email really went out: EmailNotConfigured (console
+    backend) or EmailNotSent (send failed) roll everything back."""
+    from apps.estimates.pdf import render_estimate_pdf
+    from apps.invoices.emails import business_context, money, nice_date, pdf_filename
+    from apps.workspaces.email import public_url, render_email, send_email
 
     with transaction.atomic():
         estimate = lock(estimate)
@@ -229,31 +239,75 @@ def send_estimate_email(estimate: Estimate, to: str) -> Estimate:
         estimate.save(update_fields=["share_token", "sent_at", "updated_at"])
 
         ws = estimate.workspace
+        link = public_url(share_url(estimate))
         logo = (
-            f"{settings.FRONTEND_URL}/api/estimate-portal/{estimate.share_token}/logo/"
-            f"?v={int(ws.updated_at.timestamp())}"
-            if ws.logo
+            public_url(
+                f"/api/estimate-portal/{estimate.share_token}/logo/"
+                f"?v={int(ws.updated_at.timestamp())}"
+            )
+            if ws.logo and link
             else None
         )
-        details = [
+        attachment_name = pdf_filename(estimate.estimate_number, "estimate")
+        context = {
+            "subject": estimate_subject(estimate),
+            "business": business_context(ws, logo),
+            "party_name": estimate.party.display_name if estimate.party else "",
+            "estimate_number": estimate.estimate_number,
+            "details": [
+                ("Estimate number", estimate.estimate_number),
+                ("Date", nice_date(estimate.estimate_date)),
+                ("Valid until", nice_date(estimate.valid_until)),
+                ("Total", money(estimate.total_paise, estimate.currency)),
+            ],
+            "notes": estimate.notes,
+            "portal_url": link,
+            "attachment_name": attachment_name,
+        }
+        html, text = render_email("estimate_sent", context)
+        result = send_email(
+            to,
+            context["subject"],
+            html,
+            text,
+            attachments=[(attachment_name, render_estimate_pdf(estimate), "application/pdf")],
+            reply_to=ws.email or None,
+        )
+        if result["method"] == "console":
+            raise EmailNotConfigured()  # rolls back sent_at / token changes
+        if not result["sent"]:
+            raise EmailNotSent()
+    return estimate
+
+
+def estimate_mailto(estimate: Estimate, to: str) -> str:
+    """A pre-filled plain-text draft for the user's own mail app (they attach the PDF)."""
+    from apps.invoices.emails import money, nice_date
+    from apps.workspaces import mailto
+
+    ws = estimate.workspace
+    party = estimate.party.display_name if estimate.party else ""
+    body = mailto.compose_body(
+        head=[
+            f"Hello{' ' + party if party else ''},",
+            "",
+            f"Here is estimate {estimate.estimate_number} from {ws.legal_name or ws.name}.",
+        ],
+        details=[
             ("Estimate number", estimate.estimate_number),
             ("Date", nice_date(estimate.estimate_date)),
             ("Valid until", nice_date(estimate.valid_until)),
             ("Total", money(estimate.total_paise, estimate.currency)),
-        ]
-        context = {
-            "subject": f"Estimate {estimate.estimate_number} from {ws.legal_name or ws.name}",
-            "business": business_context(ws, logo),
-            "party_name": estimate.party.display_name if estimate.party else "",
-            "estimate_number": estimate.estimate_number,
-            "details": details,
-            "notes": estimate.notes,
-            "portal_url": f"{settings.FRONTEND_URL}{share_url(estimate)}",
-        }
-        html, text = render_email("estimate_sent", context)
-        if not send_email(to, context["subject"], html, text, reply_to=ws.email or None):
-            raise EmailNotSent()  # rolls back sent_at / token changes
-    return estimate
+        ],
+        notes=estimate.notes,
+        tail=[
+            "Please find the estimate PDF attached. Reply to this email to accept it or "
+            "if you have any questions.",
+            "",
+            *mailto.sign_off(ws),
+        ],
+    )
+    return mailto.mailto_url(to, estimate_subject(estimate), body)
 
 
 def convert_to_invoice(estimate: Estimate, user) -> Invoice:

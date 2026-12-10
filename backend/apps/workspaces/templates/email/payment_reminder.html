@@ -5,6 +5,7 @@
 {% include "email/_details.html" with rows=details %}
 {% if portal_url %}{% include "email/_button.html" with url=portal_url label="View Invoice" %}
 <p style="margin:0;font-size:12px;color:#64748b;">Or open this link: <a href="{{ portal_url }}" style="color:#2563eb;">{{ portal_url }}</a></p>{% endif %}
+{% if attachment_name %}<p style="margin:12px 0 0 0;font-size:14px;">A copy of the invoice is attached ({{ attachment_name }}).</p>{% endif %}
 <p style="margin:16px 0 0 0;font-size:13px;color:#64748b;">If you've already paid, thank you, and please ignore this reminder.</p>
 {% endblock %}
-{% block footer %}You received this because you are listed as a contact.{% if business.email %} Questions? Reply to this email or write to {{ business.email }}.{% endif %}<br>Don't want payment reminders? <a href="{{ unsubscribe_url }}" style="color:#64748b;">Unsubscribe</a>.{% endblock %}
+{% block footer %}You received this because you are listed as a contact.{% if business.email %} Questions? Reply to this email or write to {{ business.email }}.{% endif %}<br>{% if unsubscribe_url %}Don't want payment reminders? <a href="{{ unsubscribe_url }}" style="color:#64748b;">Unsubscribe</a>.{% else %}Don't want payment reminders? Reply to this email and we'll stop them.{% endif %}{% endblock %}

@@ -12,7 +12,9 @@ Authenticated (workspace-scoped; another workspace's estimate is 403):
     POST   /api/estimates/{id}/mark-accepted/  sent -> accepted
     POST   /api/estimates/{id}/mark-rejected/  sent/expired -> rejected
     POST   /api/estimates/{id}/convert/        draft/sent/accepted -> converted (new invoice)
-    POST   /api/estimates/{id}/send-email/     email the portal link to the party (draft -> sent)
+    POST   /api/estimates/{id}/send-email/     email the estimate (PDF attached) to the party
+                                        (draft -> sent); 503 + mailto_url on the console backend
+    GET    /api/estimates/{id}/mailto/         pre-filled mailto: draft + PDF URL (manual flow)
     GET    /api/estimates/{id}/pdf/
 
 Public (no login; CSRF still required on POST):
@@ -44,6 +46,11 @@ from apps.estimates.serializers import EstimateWriteSerializer, PortalResponseSe
 from apps.invoices.filters import parse_date_range, parse_uuid_param
 from apps.invoices.numbering import generate_estimate_number, preview_estimate_number
 from apps.workspaces.audit import diff, log_action
+from apps.workspaces.email import (
+    no_email_response,
+    not_configured_response,
+    send_failed_response,
+)
 from apps.workspaces.logo import logo_response
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
 from invoiceflow.utils.exceptions import Conflict
@@ -255,29 +262,34 @@ class EstimateViewSet(
         estimate = self.get_object()
         to = (estimate.party.email if estimate.party else "").strip()
         if not to:
-            return Response(
-                {
-                    "error": {
-                        "message": "Add an email address to this estimate's party first.",
-                        "code": "party_has_no_email",
-                    }
-                },
-                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            )
+            return no_email_response("this estimate's party")
         try:
             estimate = services.send_estimate_email(estimate, to)
+        except services.EmailNotConfigured:
+            # Only printed to the terminal: not "sent", nothing recorded or changed.
+            return not_configured_response(services.estimate_mailto(estimate, to))
         except services.EmailNotSent:
-            return Response(
-                {
-                    "error": {
-                        "message": "The email couldn't be sent. Please try again later.",
-                        "code": "email_send_failed",
-                    }
-                },
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+            return send_failed_response()
         log_action(request, estimate, "emailed", {"to": to})
         return Response({"sent_to": to, "sent_at": timezone.now().isoformat()})
+
+    @action(detail=True, methods=["get"])
+    def mailto(self, request: Request, pk=None) -> Response:
+        """A pre-filled draft for the user's own mail app + the PDF to attach."""
+        estimate = self.get_object()
+        if services.status_of(estimate) == "converted":
+            raise Conflict(services.BLOCKED_MESSAGES["converted"])
+        to = (estimate.party.email if estimate.party else "").strip()
+        if not to:
+            return no_email_response("this estimate's party")
+        return Response(
+            {
+                "mailto_url": services.estimate_mailto(estimate, to),
+                "pdf_url": f"/api/estimates/{estimate.pk}/pdf/",
+                "party_email": to,
+                "estimate_number": estimate.estimate_number,
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def convert(self, request: Request, pk=None) -> Response:

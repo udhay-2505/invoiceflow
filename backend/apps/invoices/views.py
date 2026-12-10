@@ -15,7 +15,7 @@ from apps.extraction import services as extraction_services
 from apps.invoices import line_items as line_item_service
 from apps.invoices import portal as invoice_portal
 from apps.invoices import services
-from apps.invoices.emails import send_invoice_email
+from apps.invoices.emails import invoice_mailto, send_invoice_email
 from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
 from apps.invoices.numbering import generate_invoice_number, preview_invoice_number
@@ -28,6 +28,11 @@ from apps.invoices.serializers import (
 )
 from apps.payments.services import paid_total
 from apps.workspaces.audit import diff, log_action
+from apps.workspaces.email import (
+    no_email_response,
+    not_configured_response,
+    send_failed_response,
+)
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
 from apps.workspaces.models import AuditLog
 from invoiceflow.utils.exceptions import Conflict
@@ -114,7 +119,10 @@ class InvoiceViewSet(
     POST   /api/invoices/manual/        create a confirmed invoice from line items (Phase 9)
     GET    /api/invoices/next-number/?direction=   preview the next auto-generated number
     GET    /api/invoices/{id}/pdf/      branded PDF ("TAX INVOICE" / "BILL"); confirmed only
-    POST   /api/invoices/{id}/send/     email the invoice (portal link) to the party (Phase 12)
+    POST   /api/invoices/{id}/send/     email the invoice (PDF attached) to the party; 503
+                                        email_not_configured (+ mailto_url) on the console
+                                        backend, where nothing is sent or recorded
+    GET    /api/invoices/{id}/mailto/   pre-filled mailto: draft + PDF URL (manual flow)
     GET    /api/invoices/{id}/email-log/  invoice emails and automated reminders sent
     PUT    /api/invoices/{id}/line-items/  replace the lines and recompute the totals; 405
                                         while archived; 409 if the new total is below the
@@ -323,30 +331,37 @@ class InvoiceViewSet(
                 raise Conflict("This invoice is archived. Unarchive it to send it.")
             to = (invoice.party.email if invoice.party else "").strip()
             if not to:
-                return Response(
-                    {
-                        "error": {
-                            "message": "Add an email address to this party first.",
-                            "code": "party_has_no_email",
-                        }
-                    },
-                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                )
+                return no_email_response()
             invoice_portal.ensure_share_token(invoice)
-            if not send_invoice_email(invoice, to):
-                return Response(
-                    {
-                        "error": {
-                            "message": "The email couldn't be sent. Please try again later.",
-                            "code": "email_send_failed",
-                        }
-                    },
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                )
+            result = send_invoice_email(invoice, to)
+            if result["method"] == "console":
+                # Only printed to the terminal: not "sent", nothing recorded.
+                return not_configured_response(invoice_mailto(invoice, to))
+            if not result["sent"]:
+                return send_failed_response()
             invoice.email_sent_at = timezone.now()
             invoice.save(update_fields=["email_sent_at", "updated_at"])
         log_action(request, invoice, "emailed", {"to": to})
         return Response({"sent_to": to, "sent_at": invoice.email_sent_at.isoformat()})
+
+    @action(detail=True, methods=["get"])
+    def mailto(self, request: Request, pk=None) -> Response:
+        """A pre-filled draft for the user's own mail app + the PDF to attach (no email
+        server needed). Confirmed invoices only."""
+        invoice = self.get_object()
+        if not invoice.is_confirmed:
+            raise Conflict("Confirm the invoice before emailing it.")
+        to = (invoice.party.email if invoice.party else "").strip()
+        if not to:
+            return no_email_response()
+        return Response(
+            {
+                "mailto_url": invoice_mailto(invoice, to),
+                "pdf_url": f"/api/invoices/{invoice.pk}/pdf/",
+                "party_email": to,
+                "invoice_number": invoice.invoice_number,
+            }
+        )
 
     @action(detail=True, methods=["get"], url_path="email-log")
     def email_log(self, request: Request, pk=None) -> Response:

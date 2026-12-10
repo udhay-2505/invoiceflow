@@ -40,7 +40,7 @@ class TestSettings:
             "website", "invoice_prefix", "bill_prefix", "est_prefix", "next_invoice_number",
             "next_bill_number", "next_estimate_number", "default_currency",
             "default_payment_terms_days", "default_tax_rate_bps", "reminder_window_days",
-            "logo_url",
+            "logo_url", "email_configured",
         }  # fmt: skip
         assert set(data) == expected
         assert data["id"] == str(user.profile.workspace.id)

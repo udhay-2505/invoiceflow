@@ -6,9 +6,10 @@ This is a friendly reminder that invoice {{ invoice_number }} from {{ business.n
 {% if portal_url %}
 View the invoice: {{ portal_url }}
 {% endif %}
-If you've already paid, thank you, and please ignore this reminder.
+{% if attachment_name %}A copy of the invoice is attached ({{ attachment_name }}).
+{% endif %}If you've already paid, thank you, and please ignore this reminder.
 
 --
 You received this because you are listed as a contact.{% if business.email %} Questions? Write to {{ business.email }}.{% endif %}
-Don't want payment reminders? Unsubscribe: {{ unsubscribe_url }}
+{% if unsubscribe_url %}Don't want payment reminders? Unsubscribe: {{ unsubscribe_url }}{% else %}Don't want payment reminders? Reply to this email and we'll stop them.{% endif %}
 {% endautoescape %}

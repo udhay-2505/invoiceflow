@@ -6,8 +6,9 @@
 {% if notes %}
 {{ notes }}
 {% endif %}
-View, accept or decline it here: {{ portal_url }}
-(valid for 30 days)
+{% if attachment_name %}The estimate is attached as a PDF ({{ attachment_name }}).
+{% endif %}{% if portal_url %}View, accept or decline it here: {{ portal_url }}
+(valid for 30 days){% else %}To accept it, or if you have any questions, just reply to this email.{% endif %}
 
 --
 You received this because you are listed as a contact.{% if business.email %} Questions? Write to {{ business.email }}.{% endif %}

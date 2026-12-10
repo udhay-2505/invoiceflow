@@ -5,6 +5,8 @@
 {{ label }}: {{ value }}{% endfor %}
 {% if notes %}
 {{ notes }}
+{% endif %}{% if attachment_name %}
+The invoice is attached as a PDF ({{ attachment_name }}).
 {% endif %}{% if portal_url %}
 View the invoice: {{ portal_url }}
 (valid for 30 days)

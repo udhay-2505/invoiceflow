@@ -465,6 +465,18 @@ export interface WorkspaceSettings {
   reminder_window_days: number
   /** Authenticated URL (versioned), or null when there's no logo. */
   logo_url: string | null
+  /** True when emails are really sent (SMTP set up), not just printed to the terminal. */
+  email_configured: boolean
+}
+
+/** GET /api/invoices/{id}/mailto/ and /api/estimates/{id}/mailto/ */
+export interface MailtoDraft {
+  mailto_url: string
+  /** Authenticated PDF download URL (under /api). */
+  pdf_url: string
+  party_email: string
+  invoice_number?: string | null
+  estimate_number?: string
 }
 
 export interface TaxRate {

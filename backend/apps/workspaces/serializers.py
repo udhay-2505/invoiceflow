@@ -14,6 +14,7 @@ from apps.parties.validators import (
     clean_pan,
     clean_phone,
 )
+from apps.workspaces.email import email_configured
 from apps.workspaces.models import Workspace, WorkspaceTaxRate
 
 PREFIX_RE = re.compile(r"^[A-Za-z0-9-]{1,10}$")
@@ -78,6 +79,8 @@ def _format(clean, value: str) -> str:
 
 class WorkspaceSettingsSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
+    # Read-only: True when emails would really be sent (not just printed to the terminal).
+    email_configured = serializers.SerializerMethodField()
     next_invoice_number = serializers.IntegerField(min_value=1, required=False)
     next_bill_number = serializers.IntegerField(min_value=1, required=False)
     next_estimate_number = serializers.IntegerField(min_value=1, required=False)
@@ -89,8 +92,8 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Workspace
-        fields = ["id", *SETTINGS_FIELDS, "logo_url"]
-        read_only_fields = ["id", "logo_url"]
+        fields = ["id", *SETTINGS_FIELDS, "logo_url", "email_configured"]
+        read_only_fields = ["id", "logo_url", "email_configured"]
         extra_kwargs = {
             field: {"required": False, "allow_blank": True}
             for field in (
@@ -111,6 +114,9 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
 
     def get_logo_url(self, workspace: Workspace) -> str | None:
         return logo_url(workspace)
+
+    def get_email_configured(self, workspace: Workspace) -> bool:
+        return email_configured()
 
     # --- field validation --------------------------------------------------------------
 

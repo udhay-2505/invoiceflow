@@ -87,6 +87,35 @@ The seed command is idempotent (it skips if the demo user already exists). It cr
 due-soon, not-due and no-due-date examples), 1 archived invoice, payments, a generated PDF for
 every invoice, and audit-log entries.
 
+## Sending real emails
+
+Out of the box no email leaves your computer: emails are printed to the Django terminal, and
+**Send Email** in the app says so instead of pretending it worked. You can always use
+**Download & Email**: it downloads the PDF and opens your own mail app with a pre-filled
+draft (attach the PDF before sending).
+
+To have InvoiceFlow send emails itself (with the PDF attached) through Gmail:
+
+1. Turn on 2-Step Verification for your Google account.
+2. Go to <https://myaccount.google.com/apppasswords> and create an app password.
+3. In `backend/.env` set:
+
+   ```
+   EMAIL_HOST=smtp.gmail.com
+   EMAIL_PORT=587
+   EMAIL_USE_TLS=true
+   EMAIL_HOST_USER=your@gmail.com
+   EMAIL_HOST_PASSWORD=your-app-password
+   DEFAULT_FROM_EMAIL=your@gmail.com
+   DEFAULT_FROM_NAME=Your Company Name
+   ```
+
+4. Restart the Django server. **Send Email** now sends directly, with the PDF attached.
+
+Other providers work the same way (for SendGrid: `EMAIL_HOST=smtp.sendgrid.net`,
+`EMAIL_HOST_USER=apikey`, `EMAIL_HOST_PASSWORD=<API key>`). Links to the online invoice
+page are only included when `FRONTEND_URL` is a public address, not `localhost`.
+
 ## Running tests
 
 ```bash
@@ -129,6 +158,11 @@ All configuration comes from `backend/.env` (template: `backend/.env.example`). 
 | `MAX_UPLOAD_SIZE_BYTES` | `10485760` | Maximum upload size (10 MB). |
 | `EXTRACTION_TIMEOUT_SECONDS` | `30` | Hard time limit for one AI extraction. |
 | `GEMINI_API_KEY` | *(empty)* | Google Gemini API key. Empty = extraction disabled (manual entry only). |
+| `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_USE_TLS` | `smtp.gmail.com` / `587` / `true` | SMTP server for outgoing email. |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | *(empty)* | SMTP login (Gmail: your address + an app password). Both set = real sending. |
+| `EMAIL_BACKEND` | *(auto)* | Optional override; by default SMTP when the login is set, otherwise console (print only). |
+| `DEFAULT_FROM_EMAIL` / `DEFAULT_FROM_NAME` | your address / your company | Sender shown on emails (defaults to `EMAIL_HOST_USER` / InvoiceFlow). |
+| `FRONTEND_URL` | `http://localhost:5173` | Public address of the app; portal links go into emails only when it isn't localhost. |
 | `GEMINI_MODEL` | `gemini-3.5-flash` | Gemini model used for extraction (also the default). Older models such as `gemini-2.0-flash` and `gemini-2.5-flash` are no longer available to new API users. |
 
 ## Project layout

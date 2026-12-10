@@ -11,13 +11,13 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.utils import timezone
 
 from apps.parties.models import Party
 from apps.workspaces import portal
+from apps.workspaces.email import public_url
 
 CLIENT_PORTAL_SALT = "invoiceflow.client-portal"
 UNSUBSCRIBE_SALT = "invoiceflow.reminder-unsubscribe"
@@ -75,8 +75,9 @@ def unsubscribe_token(party: Party) -> str:
     return signing.TimestampSigner(salt=UNSUBSCRIBE_SALT).sign(str(party.id))
 
 
-def unsubscribe_url(party: Party) -> str:
-    return f"{settings.FRONTEND_URL}/unsubscribe/{unsubscribe_token(party)}"
+def unsubscribe_url(party: Party) -> str | None:
+    """The public unsubscribe link, or None on a localhost install (unusable by clients)."""
+    return public_url(f"/unsubscribe/{unsubscribe_token(party)}")
 
 
 class ExpiredUnsubscribe(Exception):

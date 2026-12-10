@@ -70,13 +70,18 @@ class Command(BaseCommand):
         self.stdout.write(f"Checking reminders for {len(workspaces)} workspaces...")
         if dry_run:
             self.stdout.write("(dry run: nothing will be sent or recorded)")
-        totals = {"sent": 0, "skipped": 0, "failed": 0}
+        totals = {"sent": 0, "skipped": 0, "failed": 0, "not_configured": 0}
         for workspace in workspaces:
             self._workspace(workspace, dry_run, totals)
         verb = "Would send" if dry_run else "Total sent"
         self.stdout.write(
             f"{verb}: {totals['sent']}, skipped: {totals['skipped']}, failed: {totals['failed']}"
         )
+        if totals["not_configured"]:
+            self.stdout.write(
+                f"Not sent: {totals['not_configured']} (no email server configured: set "
+                "EMAIL_HOST_USER and EMAIL_HOST_PASSWORD in .env)"
+            )
 
     def _candidates(self, workspace: Workspace, today):
         cutoff = today + timedelta(days=workspace.reminder_window_days)
@@ -145,10 +150,19 @@ class Command(BaseCommand):
                     )
                     continue
                 portal.ensure_share_token(invoice)
-                ok = send_reminder_email(
+                result = send_reminder_email(
                     invoice, to, kind, abs(days), unsubscribe_url(invoice.party)
                 )
-                if not ok:
+                if result["method"] == "console":
+                    # Printed to the terminal only: not recorded, so it goes out for real
+                    # once email is configured.
+                    totals["not_configured"] += 1
+                    self.stdout.write(
+                        f"  - Not sent {kind} reminder for {number}: no email server "
+                        "configured (printed to the console only)"
+                    )
+                    continue
+                if not result["sent"]:
                     totals["failed"] += 1
                     self.stdout.write(
                         self.style.ERROR(f"  x Failed {kind} reminder for {number} to {to}")

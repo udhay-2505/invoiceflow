@@ -124,7 +124,10 @@ class TestSendInvoice:
         self, auth_client, customer, make_confirmed_invoice
     ):
         invoice = invoice_for(auth_client, customer, make_confirmed_invoice)
-        with mock.patch("apps.invoices.emails.send_email", return_value=False):
+        with mock.patch(
+            "apps.invoices.emails.send_email",
+            return_value={"sent": False, "method": "smtp", "reason": "send_failed"},
+        ):
             response = send(auth_client, invoice["id"])
         assert response.status_code == 500
         assert response.json()["error"]["code"] == "email_send_failed"

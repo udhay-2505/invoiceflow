@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from xml.sax.saxutils import escape
 
+from PIL import Image as PILImage
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -28,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 LOGO_MAX_WIDTH = 45 * mm
 LOGO_MAX_HEIGHT = 20 * mm
+# Embedded logo size: resized to fit these pixels and stored as JPEG (keeps PDFs small).
+LOGO_MAX_PIXELS = (200, 80)
+LOGO_JPEG_QUALITY = 85
 
 
 def money(paise: int, currency: str) -> str:
@@ -75,13 +79,31 @@ class PdfDocument:
     sections: list[tuple[str, str]] = field(default_factory=list)  # (heading, text)
 
 
+def pdf_logo_bytes(storage_key: str) -> bytes:
+    """The logo as a small JPEG for PDFs: fit inside LOGO_MAX_PIXELS (aspect ratio kept),
+    transparency flattened onto white, quality 85. A 1 MB PNG becomes a few KB."""
+    with get_storage_backend().open(storage_key) as handle, PILImage.open(handle) as source:
+        source.load()
+        image = source.copy()
+    image.thumbnail(LOGO_MAX_PIXELS, PILImage.Resampling.LANCZOS)
+    if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+        rgba = image.convert("RGBA")
+        flat = PILImage.new("RGB", rgba.size, (255, 255, 255))
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+        image = flat
+    elif image.mode != "RGB":
+        image = image.convert("RGB")
+    out = io.BytesIO()
+    image.save(out, format="JPEG", quality=LOGO_JPEG_QUALITY, optimize=True)
+    return out.getvalue()
+
+
 def _logo(workspace: Workspace):
-    """The logo as a flowable scaled to fit, or None (never fails the whole PDF)."""
+    """The (downsized) logo as a flowable scaled to fit, or None (never fails the PDF)."""
     if not workspace.logo:
         return None
     try:
-        path = get_storage_backend().local_path(workspace.logo)
-        image = Image(str(path))
+        image = Image(io.BytesIO(pdf_logo_bytes(workspace.logo)))
         scale = min(LOGO_MAX_WIDTH / image.imageWidth, LOGO_MAX_HEIGHT / image.imageHeight, 1)
         image.drawWidth = image.imageWidth * scale
         image.drawHeight = image.imageHeight * scale

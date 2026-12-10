@@ -63,7 +63,7 @@ def _expires_in(seconds: int) -> str:
     return f"{minutes} minute{'s' if minutes != 1 else ''}"
 
 
-def send_password_reset_email(to: str, link: str) -> bool:
+def send_password_reset_email(to: str, link: str) -> dict:
     """InvoiceFlow-branded reset email. A failure is logged, never surfaced: the API answers
     the same either way so it never reveals whether an account exists."""
     from apps.workspaces.email import render_email, send_email
