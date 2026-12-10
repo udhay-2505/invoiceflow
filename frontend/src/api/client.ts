@@ -23,7 +23,7 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/estimate-portal', '/invoice-portal', '/client-portal', '/unsubscribe']
+const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/estimate-portal', '/invoice-portal', '/client-portal', '/unsubscribe', '/accept-invite']
 
 api.interceptors.response.use(
   (response) => response,

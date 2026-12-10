@@ -32,6 +32,8 @@ const CompanyProfilePage = lazy(() => import('./pages/settings/CompanyProfilePag
 const CustomFieldsPage = lazy(() => import('./pages/settings/CustomFieldsPage'))
 const InvoiceDefaultsPage = lazy(() => import('./pages/settings/InvoiceDefaultsPage'))
 const OnlinePaymentsPage = lazy(() => import('./pages/settings/OnlinePaymentsPage'))
+const TeamPage = lazy(() => import('./pages/settings/TeamPage'))
+const AcceptInvitePage = lazy(() => import('./pages/auth/AcceptInvitePage'))
 const RemindersPage = lazy(() => import('./pages/settings/RemindersPage'))
 const TaxRatesPage = lazy(() => import('./pages/settings/TaxRatesPage'))
 
@@ -66,6 +68,8 @@ export default function App() {
         <Route path="/invoice-portal/:token" element={<InvoicePortalPage />} />
         <Route path="/client-portal/:token" element={<ClientPortalPage />} />
         <Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
+        {/* Phase 15: works logged in or out. */}
+        <Route path="/accept-invite/:token" element={<AcceptInvitePage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
@@ -88,6 +92,7 @@ export default function App() {
             <Route path="/settings/reminders" element={<RemindersPage />} />
             <Route path="/settings/custom-fields" element={<CustomFieldsPage />} />
             <Route path="/settings/online-payments" element={<OnlinePaymentsPage />} />
+            <Route path="/settings/team" element={<TeamPage />} />
             <Route path="/audit-log" element={<AuditLogPage />} />
           </Route>
         </Route>

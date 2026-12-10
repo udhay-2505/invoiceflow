@@ -30,6 +30,7 @@ from apps.invoices.filters import parse_date_range
 from apps.payments.models import Payment
 from apps.workspaces import logo as logo_service
 from apps.workspaces.audit import diff, log_action
+from apps.workspaces.membership import WRITE_ROLES
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
 from apps.workspaces.models import AuditLog, Workspace, WorkspaceTaxRate
 from apps.workspaces.serializers import (
@@ -86,6 +87,9 @@ def entry_payload(entry: AuditLog, payment_invoices: dict) -> dict:
 
 
 class AuditLogView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    # Audit entries include other users' activity (e.g. login IPs): owner/admin only.
+    required_roles = WRITE_ROLES
+
     def get(self, request: Request) -> Response:
         params = request.query_params
         qs = AuditLog.objects.filter(workspace=self.get_workspace()).select_related("actor")

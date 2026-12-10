@@ -132,6 +132,14 @@ Payments are recorded only from the webhook (after its signature is checked), so
 must be reachable from the internet: on a local machine use a tunnel such as ngrok and use
 its URL in step 2. Only the key id is ever sent to the browser.
 
+## Team members and roles
+
+Settings → **Team**: the workspace owner invites people by email (the link is valid for 7
+days) as **Admin** (everything except managing the team) or **Member** (view only). Owners
+change roles and remove people there. Someone who belongs to several workspaces gets a
+workspace switcher in the top bar. Without an email server, the Team page shows the
+invitation link to copy and send yourself.
+
 ## Running tests
 
 ```bash

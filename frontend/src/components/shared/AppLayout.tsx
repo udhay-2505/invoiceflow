@@ -1,6 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { errorMessage } from '../../api/client'
+import { switchWorkspace } from '../../api/team'
 import { useLogout, useMe } from '../../hooks/useAuth'
+import { useWorkspaces } from '../../hooks/useTeam'
 import { useInvoices } from '../../hooks/useInvoices'
 import { useTaxRates, useWorkspaceSettings } from '../../hooks/useSettings'
 
@@ -35,6 +39,48 @@ function Brand({ name, logoUrl, loading }: { name: string; logoUrl: string | nul
   return <span className="brand">{name}</span>
 }
 
+/**
+ * Workspace switcher (Phase 15): only when the user belongs to more than one workspace.
+ * Switching changes the session's active workspace and reloads the app in it.
+ */
+function WorkspaceSwitcher() {
+  const queryClient = useQueryClient()
+  const { data: workspaces } = useWorkspaces()
+  const [switching, setSwitching] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  if (!workspaces || workspaces.length <= 1) return null
+  const active = workspaces.find((w) => w.is_active)
+  return (
+    <label className="workspace-switcher" title={problem ?? undefined}>
+      <span className="visually-hidden">Workspace</span>
+      <select
+        value={active?.id ?? ''}
+        disabled={switching}
+        aria-invalid={!!problem}
+        onChange={async (e) => {
+          setSwitching(true)
+          setProblem(null)
+          try {
+            await switchWorkspace(e.target.value)
+            queryClient.clear()
+            window.location.assign('/dashboard') // reload everything in the new workspace
+          } catch (error) {
+            setProblem(errorMessage(error))
+            setSwitching(false)
+          }
+        }}
+      >
+        {workspaces.map((w) => (
+          <option key={w.id} value={w.id}>
+            {w.name}
+            {w.role !== 'owner' ? ` (${w.role})` : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 /** Shell for every logged-in page: top navigation plus the routed page. */
 export function AppLayout() {
   const navigate = useNavigate()
@@ -63,6 +109,7 @@ export function AppLayout() {
           logoUrl={settings.data?.logo_url ?? null}
           loading={settings.isPending}
         />
+        <WorkspaceSwitcher />
         <nav className="app-nav">
           <NavLink to="/dashboard">Dashboard</NavLink>
           <NavLink to="/invoices">
@@ -83,6 +130,12 @@ export function AppLayout() {
           Log out
         </button>
       </header>
+      {user?.role === 'member' && (
+        // UI hint only: the server refuses every change from a member (403).
+        <p className="view-only-banner" role="status">
+          You have view-only access to {user.workspace.name}. Ask an owner if you need to make changes.
+        </p>
+      )}
       <main className="app-main">
         <Outlet />
       </main>

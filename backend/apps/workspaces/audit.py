@@ -21,6 +21,7 @@ from uuid import UUID
 
 from django.db import transaction
 
+from apps.workspaces.membership import active_workspace
 from apps.workspaces.models import AuditLog
 
 logger = logging.getLogger(__name__)
@@ -88,7 +89,7 @@ def log_action(
         authenticated = bool(user is not None and user.is_authenticated)
         with transaction.atomic():  # savepoint: a failure can't break an outer transaction
             return AuditLog.objects.create(
-                workspace=workspace or user.profile.workspace,
+                workspace=workspace or active_workspace(request) or user.profile.workspace,
                 actor=user if authenticated else None,
                 entity_type=entity_type or entity_type_of(entity),
                 entity_id=entity_id or entity.id,

@@ -10,16 +10,19 @@ Every view that reads or writes workspace-owned data MUST inherit WorkspaceScope
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 
+from apps.workspaces.membership import active_workspace
 from apps.workspaces.models import Workspace
 from invoiceflow.utils.exceptions import WorkspaceScopeError
 
 
 class WorkspaceScopeMixin:
     def get_workspace(self) -> Workspace:
-        profile = getattr(self.request.user, "profile", None)
-        if profile is None:
+        """The caller's ACTIVE workspace (session; see apps.workspaces.membership), always
+        one they are currently a member of."""
+        workspace = active_workspace(self.request)
+        if workspace is None:
             raise WorkspaceScopeError()
-        return profile.workspace
+        return workspace
 
     def get_queryset(self):
         return super().get_queryset().filter(workspace=self.get_workspace())

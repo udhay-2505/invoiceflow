@@ -10,7 +10,7 @@ from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import status
-from rest_framework.exceptions import AuthenticationFailed, ValidationError
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -28,12 +28,17 @@ from apps.auth_ext.serializers import (
     UserSerializer,
 )
 from apps.workspaces.audit import diff, log_action
+from apps.workspaces.membership import WRITE_ROLES, active_membership, active_workspace
+from apps.workspaces.permissions import require_role
 
 
-def _user_payload(user: User) -> dict:
-    # Re-fetch with the profile/workspace joined so the response reflects saved state.
-    user = User.objects.select_related("profile__workspace").get(pk=user.pk)
-    return UserSerializer(user).data
+def _user_payload(request: Request, user: User) -> dict:
+    """The user plus their active workspace and role in it (Phase 15)."""
+    user = User.objects.get(pk=user.pk)  # re-fetch so the response reflects saved state
+    membership = active_membership(request)
+    if membership is not None:
+        membership.workspace.refresh_from_db()
+    return UserSerializer(user, context={"membership": membership}).data
 
 
 class PublicAPIView(APIView):
@@ -61,7 +66,7 @@ class RegisterView(PublicAPIView):
         serializer.is_valid(raise_exception=True)
         user = services.register_user(**serializer.validated_data)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        return Response({"data": _user_payload(user)}, status=status.HTTP_201_CREATED)
+        return Response({"data": _user_payload(request, user)}, status=status.HTTP_201_CREATED)
 
 
 class LoginView(PublicAPIView):
@@ -78,26 +83,36 @@ class LoginView(PublicAPIView):
         login(request, user)
         # Only the client IP: never the password, session key or any token.
         log_action(request, user, "login", {"ip": request.META.get("REMOTE_ADDR")})
-        return Response({"data": _user_payload(user)})
+        return Response({"data": _user_payload(request, user)})
 
 
 class LogoutView(APIView):
+    role_exempt = True  # about the user, not workspace data
+
     def post(self, request: Request) -> Response:
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MeView(APIView):
+    role_exempt = True  # every member may read/update their own name; see put()
+
     def get(self, request: Request) -> Response:
-        return Response({"data": _user_payload(request.user)})
+        return Response({"data": _user_payload(request, request.user)})
 
     def put(self, request: Request) -> Response:
-        workspace = request.user.profile.workspace
+        workspace = active_workspace(request)
+        if workspace is None:
+            raise PermissionDenied("You are not a member of any workspace.", code="no_workspace")
+        if {"timezone", "reminder_window_days"} & set(request.data or {}):
+            require_role(request, WRITE_ROLES)  # workspace settings: owner/admin only
         before = {
             "timezone": workspace.timezone,
             "reminder_window_days": workspace.reminder_window_days,
         }
-        serializer = MeUpdateSerializer(request.user, data=request.data)
+        serializer = MeUpdateSerializer(
+            request.user, data=request.data, context={"workspace": workspace}
+        )
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         workspace.refresh_from_db()
@@ -107,10 +122,12 @@ class MeView(APIView):
         }
         if changes := diff(before, after):  # workspace settings change (not the user's name)
             log_action(request, workspace, "updated", changes)
-        return Response({"data": _user_payload(user)})
+        return Response({"data": _user_payload(request, user)})
 
 
 class PasswordChangeView(APIView):
+    role_exempt = True  # about the user, not workspace data
+
     def post(self, request: Request) -> Response:
         serializer = PasswordChangeSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)

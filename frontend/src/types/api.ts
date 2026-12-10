@@ -46,8 +46,64 @@ export interface User {
   email: string
   name: string
   phone: string
-  role: 'owner'
+  /** Role in the ACTIVE workspace (Phase 15). UI hint only: the server enforces roles. */
+  role: WorkspaceRole
+  /** The active workspace (session). */
   workspace: Workspace
+}
+
+// --- Phase 15: team -------------------------------------------------------------------------
+
+export type WorkspaceRole = 'owner' | 'admin' | 'member'
+
+/** GET /api/workspaces/ */
+export interface WorkspaceSummary {
+  id: string
+  name: string
+  role: WorkspaceRole
+  is_active: boolean
+}
+
+export interface TeamMember {
+  /** Membership id (used for role change / removal). */
+  id: string
+  user_id: string
+  name: string
+  email: string
+  role: WorkspaceRole
+  joined_at: string
+  is_you: boolean
+}
+
+export interface TeamInvitation {
+  id: string
+  email: string
+  role: 'admin' | 'member'
+  status: 'pending' | 'expired'
+  invited_by: string | null
+  created_at: string
+}
+
+/** GET /api/workspaces/members/ */
+export interface TeamListing {
+  members: TeamMember[]
+  invitations: TeamInvitation[]
+}
+
+/** POST /api/workspaces/invitations/ (and …/resend/) */
+export interface InvitationSendResult {
+  invitation: TeamInvitation
+  email_sent: boolean
+  /** Only when the email couldn't be sent: the owner can pass the link on. */
+  accept_url?: string
+}
+
+/** GET /api/accept-invite/{token}/ */
+export interface InvitationPreview {
+  workspace_name: string
+  inviter_name: string | null
+  role: 'admin' | 'member'
+  email: string
 }
 
 export type PartyType = 'customer' | 'supplier' | 'both' | 'other'

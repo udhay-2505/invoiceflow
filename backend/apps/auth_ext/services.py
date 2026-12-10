@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.auth_ext.models import PasswordResetToken, User, UserProfile
+from apps.workspaces.models import WorkspaceMembership, WorkspaceRole
 from apps.workspaces.services import create_workspace
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ def register_user(*, name: str, email: str, password: str, workspace_name: str) 
     workspace = create_workspace(name=workspace_name)
     user = User.objects.create_user(email=email, password=password, name=name)
     UserProfile.objects.create(user=user, workspace=workspace)
+    WorkspaceMembership.objects.create(workspace=workspace, user=user, role=WorkspaceRole.OWNER)
     return user
 
 

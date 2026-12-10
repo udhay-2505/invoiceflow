@@ -40,12 +40,24 @@ class WorkspaceSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
-    workspace = WorkspaceSerializer(source="profile.workspace", read_only=True)
+    """The logged-in user, their ACTIVE workspace and their role in it (Phase 15).
+    Needs context["membership"] (apps.workspaces.membership.active_membership)."""
+
+    workspace = serializers.SerializerMethodField()
+    role = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ["id", "email", "name", "phone", "role", "workspace"]
         read_only_fields = fields
+
+    def get_workspace(self, user: User) -> dict | None:
+        membership = self.context.get("membership")
+        return WorkspaceSerializer(membership.workspace).data if membership else None
+
+    def get_role(self, user: User) -> str | None:
+        membership = self.context.get("membership")
+        return membership.role if membership else None
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -91,7 +103,7 @@ class MeUpdateSerializer(serializers.Serializer):
             user.name = validated_data["name"]
             user.save(update_fields=["name", "updated_at"])
 
-        workspace = user.profile.workspace
+        workspace = self.context["workspace"]  # the caller's active workspace
         workspace_fields = [f for f in ("timezone", "reminder_window_days") if f in validated_data]
         if workspace_fields:
             for field in workspace_fields:
