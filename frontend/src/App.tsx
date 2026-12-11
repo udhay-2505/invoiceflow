@@ -33,6 +33,8 @@ const CustomFieldsPage = lazy(() => import('./pages/settings/CustomFieldsPage'))
 const InvoiceDefaultsPage = lazy(() => import('./pages/settings/InvoiceDefaultsPage'))
 const OnlinePaymentsPage = lazy(() => import('./pages/settings/OnlinePaymentsPage'))
 const TeamPage = lazy(() => import('./pages/settings/TeamPage'))
+const ExpenseListPage = lazy(() => import('./pages/expenses/ExpenseListPage'))
+const ExpenseDetailPage = lazy(() => import('./pages/expenses/ExpenseDetailPage'))
 const AcceptInvitePage = lazy(() => import('./pages/auth/AcceptInvitePage'))
 const RemindersPage = lazy(() => import('./pages/settings/RemindersPage'))
 const TaxRatesPage = lazy(() => import('./pages/settings/TaxRatesPage'))
@@ -81,6 +83,8 @@ export default function App() {
             <Route path="/estimates/new" element={<EstimateFormPage key="new" />} />
             <Route path="/estimates/:id" element={<EstimateDetailPage />} />
             <Route path="/estimates/:id/edit" element={<EstimateFormPage key="edit" />} />
+            <Route path="/expenses" element={<ExpenseListPage />} />
+            <Route path="/expenses/:id" element={<ExpenseDetailPage />} />
             <Route path="/parties" element={<PartyListPage />} />
             <Route path="/parties/new" element={<PartyFormPage key="new" />} />
             <Route path="/parties/:id" element={<PartyDetailPage />} />

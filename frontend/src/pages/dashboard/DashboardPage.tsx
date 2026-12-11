@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '../../api/client'
 import { useMe } from '../../hooks/useAuth'
+import { useExpenseSummary } from '../../hooks/useExpenses'
 import { useDashboardSummary, useDeadlineAlerts, useRecentPayments } from '../../hooks/useDashboard'
 import type { DeadlineAlert } from '../../types/api'
 import { formatDate } from '../../utils/dates'
@@ -32,6 +33,53 @@ function StatCard({ label, value, hint, tone }: { label: string; value: string; 
       <div className="stat-value">{value}</div>
       <div className="stat-hint">{hint}</div>
     </div>
+  )
+}
+
+/** Phase 16: this month's expenses vs last month, and the top category. */
+function ExpensesRow() {
+  const { data, isError } = useExpenseSummary()
+  if (isError) return null
+  const thisMonth = data ? Number(data.total_this_month) : undefined
+  const lastMonth = data ? Number(data.total_last_month) : undefined
+  let change: { text: string; tone: 'up' | 'down' | 'flat' } = {
+    text: 'No expenses last month',
+    tone: 'flat',
+  }
+  if (thisMonth !== undefined && lastMonth !== undefined && lastMonth > 0) {
+    const pct = Math.round(((thisMonth - lastMonth) / lastMonth) * 100)
+    change =
+      pct === 0
+        ? { text: 'Same as last month', tone: 'flat' }
+        : {
+            text: `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs last month (${money(data?.total_last_month)})`,
+            tone: pct > 0 ? 'up' : 'down',
+          }
+  }
+  const top = data?.by_category[0]
+  return (
+    <>
+      <h2 className="stat-row-title">
+        Expenses{' '}
+        <Link to="/expenses" className="small">
+          View all
+        </Link>
+      </h2>
+      <div className="stat-row">
+        <div className="stat-card">
+          <div className="stat-label">Expenses This Month</div>
+          <div className="stat-value">{money(data?.total_this_month)}</div>
+          <div className={`stat-hint${change.tone !== 'flat' ? ` stat-change-${change.tone}` : ''}`}>{change.text}</div>
+        </div>
+        <StatCard
+          label="Top Category This Month"
+          value={top ? top.label : '—'}
+          hint={
+            top ? `${money(top.total)} · ${top.count} expense${top.count === 1 ? '' : 's'}` : 'No expenses this month'
+          }
+        />
+      </div>
+    </>
   )
 }
 
@@ -168,6 +216,8 @@ export default function DashboardPage() {
           <StatCard label="Total Paid Out" value={money(s?.payables.total_paid)} hint="Payments to suppliers" />
           <StatCard label="Outstanding" value={money(s?.payables.outstanding)} hint="Still to pay" />
         </div>
+
+        <ExpensesRow />
 
         <div className="split-row">
           <section className="card" aria-labelledby="overdue-title">

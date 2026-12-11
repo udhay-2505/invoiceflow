@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.documents",
     "apps.extraction",
     "apps.payments",
+    "apps.expenses",
     "apps.dashboard",
     "apps.export",
 ]

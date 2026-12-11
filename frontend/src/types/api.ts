@@ -639,3 +639,95 @@ export interface ClientPortal {
     portal_url: string
   }[]
 }
+
+// --- Phase 16: expenses ---------------------------------------------------------------------
+
+export type ExpenseCategory =
+  | 'office_supplies'
+  | 'travel'
+  | 'meals'
+  | 'software'
+  | 'utilities'
+  | 'rent'
+  | 'salaries'
+  | 'marketing'
+  | 'equipment'
+  | 'professional_services'
+  | 'taxes'
+  | 'other'
+
+export type ExpensePaymentMethod = 'cash' | 'bank_transfer' | 'upi' | 'credit_card' | 'debit_card' | 'cheque' | 'other'
+
+export interface ExpenseReceipt {
+  id: string
+  file_name: string
+  file_size: number
+  mime_type: string
+  uploaded_at: string
+  uploaded_by_name: string | null
+  /** Authenticated API path. */
+  download_url: string
+}
+
+export interface Expense {
+  id: string
+  title: string
+  category: ExpenseCategory
+  category_label: string
+  /** Decimal strings (stored as paise). total = amount + tax, computed by the server. */
+  amount: string
+  tax: string
+  total: string
+  currency: string
+  date: string
+  payment_method: ExpensePaymentMethod
+  vendor_name: string
+  vendor_gstin: string
+  reference_number: string
+  notes: string
+  is_billable: boolean
+  party: { id: string; name: string } | null
+  receipt_count: number
+  created_by_name: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ExpenseDetail extends Expense {
+  receipts: ExpenseReceipt[]
+}
+
+export interface ExpenseInput {
+  title: string
+  category: ExpenseCategory
+  amount: string
+  tax: string
+  date: string
+  payment_method: ExpensePaymentMethod
+  vendor_name: string
+  vendor_gstin: string
+  reference_number: string
+  notes: string
+  is_billable: boolean
+  party_id: string | null
+}
+
+/** GET /api/expenses/ meta also carries the filtered total. */
+export interface ExpenseListMeta {
+  total: number
+  page: number
+  page_size: number
+  total_amount: string
+}
+
+/** GET /api/expenses/summary/ (decimal strings) */
+export interface ExpenseSummary {
+  date_from: string
+  date_to: string
+  period_total: string
+  period_count: number
+  total_this_month: string
+  total_last_month: string
+  by_category: { category: ExpenseCategory; label: string; total: string; count: number }[]
+  top_vendors: { vendor_name: string; total: string; count: number }[]
+}

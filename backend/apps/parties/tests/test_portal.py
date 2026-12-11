@@ -1,8 +1,10 @@
 """Phase 13: reminder cadence, unsubscribe, extended invoice portal, client portal."""
 
-from datetime import date, timedelta
+from contextlib import contextmanager
+from datetime import date, datetime, time, timedelta
 from io import StringIO
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.core import mail, signing
@@ -81,8 +83,17 @@ def types_sent():
     return sorted(ReminderLog.objects.values_list("reminder_type", flat=True))
 
 
+@contextmanager
 def at(day: date):
-    return mock.patch("apps.invoices.services.today_in_tz", return_value=day)
+    """Simulate `day` consistently: the workspace's "today" AND the wall clock (so
+    ReminderLog.sent_at, used by the "already reminded today" check, falls on that day).
+    Patching only "today" made this depend on the real date."""
+    noon = datetime.combine(day, time(12, 0), tzinfo=ZoneInfo("Asia/Kolkata"))
+    with (
+        mock.patch("apps.invoices.services.today_in_tz", return_value=day),
+        mock.patch("django.utils.timezone.now", return_value=noon),
+    ):
+        yield
 
 
 class TestCadence:

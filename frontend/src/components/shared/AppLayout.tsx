@@ -117,6 +117,19 @@ export function AppLayout() {
             <OverdueBadge />
           </NavLink>
           <NavLink to="/estimates">Estimates</NavLink>
+          <NavLink to="/expenses" className="nav-with-icon">
+            <svg className="nav-icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">
+              <path
+                d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6 M9 16h3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </svg>
+            Expenses
+          </NavLink>
           <NavLink to="/parties">Parties</NavLink>
           <NavLink to="/items">Items</NavLink>
           <NavLink to="/settings" className={`nav-settings${inSettings ? ' active' : ''}`}>

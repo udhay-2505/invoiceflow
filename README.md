@@ -132,6 +132,13 @@ Payments are recorded only from the webhook (after its signature is checked), so
 must be reachable from the internet: on a local machine use a tunnel such as ngrok and use
 its URL in step 2. Only the key id is ever sent to the browser.
 
+## Expenses
+
+**Expenses** (top bar) records business costs: title, category, amount + tax (the total is
+calculated for you), date, payment method, vendor and GSTIN, and whether it's billable to a
+client. Attach receipts (PDF/JPG/PNG/WebP, up to 10 MB) on an expense's page. The dashboard
+shows this month's expenses against last month and the top category.
+
 ## Team members and roles
 
 Settings → **Team**: the workspace owner invites people by email (the link is valid for 7

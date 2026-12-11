@@ -2850,3 +2850,108 @@ th.num .th-sort {
   white-space: nowrap;
   border: 0;
 }
+
+/* Phase 16: expenses */
+.nav-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.table-clickable tbody tr {
+  cursor: pointer;
+}
+
+.table-clickable tbody tr:hover,
+.table-clickable tbody tr:focus-visible {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  outline: none;
+}
+
+.table .strong {
+  font-weight: 600;
+}
+
+.badge-billable {
+  margin-left: 0.5rem;
+  background: color-mix(in srgb, #6366f1 18%, transparent);
+}
+
+.expense-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  min-width: min(40rem, 85vw);
+}
+
+.expense-form .field {
+  margin: 0;
+}
+
+.expense-form .span-2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .expense-form {
+    grid-template-columns: 1fr;
+  }
+
+  .expense-form .span-2 {
+    grid-column: auto;
+  }
+}
+
+.receipts-card {
+  margin-top: 1rem;
+}
+
+.receipt-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.receipt-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.receipt-name {
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.receipt-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.receipt-dropzone {
+  border: 2px dashed color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  text-align: center;
+}
+
+.receipt-dropzone p {
+  margin: 0.25rem 0;
+}
+
+.receipt-dropzone.is-over {
+  border-color: #2563eb;
+  background: color-mix(in srgb, #2563eb 6%, transparent);
+}
+
+.stat-change-up {
+  color: #b91c1c;
+}
+
+.stat-change-down {
+  color: #15803d;
+}
