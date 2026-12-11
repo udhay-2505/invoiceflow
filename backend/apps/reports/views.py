@@ -34,7 +34,7 @@ from apps.workspaces.membership import ALL_ROLES
 from apps.workspaces.mixins import WorkspaceScopeMixin
 from invoiceflow.utils.exceptions import WorkspaceScopeError
 from invoiceflow.utils.views import EnvelopeMixin
-from services import cashflow
+from services import cashflow, client_intelligence, health_score
 
 EXPORT_FORMATS = ("csv", "pdf")
 
@@ -134,3 +134,21 @@ class CashForecastScenarioView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
             cashflow.forecast_scenario, workspace, serializer.validated_data["delay_days"], ids
         )
         return Response(data)
+
+
+class HealthScoreView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    """Today's business health score, computed live, plus the saved weekly history."""
+
+    def get(self, request: Request) -> Response:
+        workspace = self.get_workspace()
+        return Response(
+            {
+                "current": health_score.compute_health_score(workspace),
+                "history": health_score.health_history(workspace),
+            }
+        )
+
+
+class ClientRankingsView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    def get(self, request: Request) -> Response:
+        return Response(client_intelligence.client_rankings(self.get_workspace()))

@@ -3413,3 +3413,262 @@ th.num .th-sort {
 .cash-balance-form {
   max-width: 32rem;
 }
+
+/* ===== Business health & client intelligence (Phase 17C) ===== */
+:root {
+  --chart-text-strong: #3f3f46;
+  /* Grade bands; always shown with the grade letter, never colour alone. */
+  --health-a: #15803d; /* 80-100 green */
+  --health-b: #2563eb; /* 60-79 blue */
+  --health-c: #d97706; /* 40-59 amber */
+  --health-d: #dc2626; /* < 40 red */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart-text-strong: #e4e4e7;
+    --health-a: #4ade80;
+    --health-b: #60a5fa;
+    --health-c: #fbbf24;
+    --health-d: #f87171;
+  }
+}
+
+.health-summary {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+  gap: 2rem;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .health-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+.health-gauge {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+}
+
+.health-gauge svg {
+  width: 12rem;
+  height: 12rem;
+}
+
+.health-gauge-track,
+.health-gauge-value {
+  fill: none;
+  stroke-width: 10;
+}
+
+.health-gauge-track {
+  stroke: var(--il-border);
+}
+
+.health-gauge-value {
+  stroke-linecap: round;
+}
+
+.health-gauge-grade {
+  font-size: 34px;
+  font-weight: 700;
+  fill: currentColor;
+}
+
+.health-gauge-score {
+  font-size: 11px;
+  fill: var(--chart-text);
+}
+
+.health-gauge figcaption {
+  display: grid;
+  justify-items: center;
+}
+
+.health-dimensions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.health-dimensions p {
+  margin: 0.25rem 0 0;
+}
+
+.health-dimension-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  margin-bottom: 0.25rem;
+}
+
+.health-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--il-border);
+  overflow: hidden;
+}
+
+.health-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.health-insights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.health-insight {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--il-border);
+  border-radius: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.health-insight-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.health-insight-good .health-insight-icon {
+  background: var(--pill-paid-bg);
+  color: var(--pill-paid-fg);
+}
+
+.health-insight-warning .health-insight-icon {
+  background: var(--pill-partial-bg);
+  color: var(--pill-partial-fg);
+}
+
+.health-insight-critical .health-insight-icon {
+  background: var(--pill-overdue-bg);
+  color: var(--pill-overdue-fg);
+}
+
+.health-history-area {
+  height: 260px;
+}
+
+.swatch-band {
+  opacity: 0.35;
+}
+
+.swatch-health-a {
+  background: var(--health-a);
+}
+
+.swatch-health-b {
+  background: var(--health-b);
+}
+
+.swatch-health-c {
+  background: var(--health-c);
+}
+
+.swatch-health-d {
+  background: var(--health-d);
+}
+
+.ranking-card summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.ranking-card summary h2 {
+  display: inline;
+  margin: 0;
+}
+
+.ranking-card > p {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.risk-flags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.risk-flag {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.risk-flag-slow_payer {
+  background: var(--pill-partial-bg);
+  color: var(--pill-partial-fg);
+}
+
+.risk-flag-churned {
+  background: var(--pill-unpaid-bg);
+  color: var(--pill-unpaid-fg);
+}
+
+.risk-flag-high_risk_overdue,
+.risk-flag-never_paid {
+  background: var(--pill-overdue-bg);
+  color: var(--pill-overdue-fg);
+}
+
+.risk-flag-concentrated {
+  background: color-mix(in srgb, #ea580c 16%, transparent);
+  color: #c2410c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .risk-flag-concentrated {
+    color: #fb923c;
+  }
+}
+
+.fast-payer {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--pill-paid-fg);
+  white-space: nowrap;
+}
+
+.party-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.party-metric-value {
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.party-spark-chart {
+  height: 40px;
+}
+
+.party-vendor-line {
+  margin: 0.75rem 0 0;
+}

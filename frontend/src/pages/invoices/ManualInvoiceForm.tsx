@@ -1,10 +1,11 @@
 import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { ManualInvoiceInput } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
 import { useMe } from '../../hooks/useAuth'
+import { useParty } from '../../hooks/useParties'
 import { useWorkspaceSettings } from '../../hooks/useSettings'
 import { useCreateManualInvoice, useNextInvoiceNumber } from '../../hooks/useInvoices'
 import type { ApiErrorBody, InvoiceDirection } from '../../types/api'
@@ -53,6 +54,9 @@ export function ManualInvoiceForm() {
   const workspace = useMe().data?.workspace
   const create = useCreateManualInvoice()
   const settings = useWorkspaceSettings().data
+  // /invoices/new?party_id=… (e.g. "Re-engage" on Reports → Clients) pre-selects the party.
+  const prefillPartyId = useSearchParams()[0].get('party_id')
+  const prefillParty = useParty(prefillPartyId ?? undefined).data
   const [rows, setRows] = useState<LineRow[]>(() => [emptyRow(settings?.default_tax_rate_bps)])
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -68,7 +72,7 @@ export function ManualInvoiceForm() {
   } = useForm<HeaderValues>({
     defaultValues: {
       direction: 'incoming',
-      party_id: null,
+      party_id: prefillPartyId,
       invoice_number: '',
       invoice_date: todayInTimezone(workspace?.timezone),
       due_date: addDays(todayInTimezone(workspace?.timezone), workspace?.default_payment_terms_days),
@@ -184,7 +188,9 @@ export function ManualInvoiceForm() {
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
-                initial={null}
+                initial={
+                  prefillParty ? { id: prefillParty.id, display_name: prefillParty.display_name, email: prefillParty.email ?? '' } : null
+                }
                 invalid={!!errors.party_id}
               />
             )}

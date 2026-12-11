@@ -164,6 +164,39 @@ class RecurringCashItem(models.Model):
         return self.label
 
 
+class BusinessHealthSnapshot(models.Model):
+    """One business health score (Phase 17C; services/health_score.py), saved weekly by
+    `python manage.py compute_health_score`. One row per workspace per day (upserted)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="health_snapshots"
+    )
+    snapshot_date = models.DateField()
+    overall_score = models.IntegerField()  # 0-100
+    receivables_score = models.IntegerField()
+    revenue_stability_score = models.IntegerField()
+    client_diversification_score = models.IntegerField()
+    payment_behaviour_score = models.IntegerField()
+    growth_trajectory_score = models.IntegerField()
+    # {dimension: {score, reason, data_points}}
+    score_data = models.JSONField()
+
+    class Meta:
+        db_table = "business_health_snapshots"
+        unique_together = [("workspace", "snapshot_date")]
+        ordering = ["-snapshot_date"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(overall_score__gte=0) & models.Q(overall_score__lte=100),
+                name="business_health_snapshots_overall_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.workspace_id} {self.snapshot_date}: {self.overall_score}"
+
+
 class AuditLog(models.Model):
     """Immutable record of a key action. Rows are never updated or deleted by the app:
     save() refuses to change an existing row and delete() refuses outright. (Deleting a

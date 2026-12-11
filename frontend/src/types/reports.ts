@@ -266,3 +266,97 @@ export interface RecurringCashItemInput {
   day_of_month: number | null
   is_active?: boolean
 }
+
+// --- Phase 17C: business health & client intelligence -------------------------------------
+
+export type HealthGrade = 'A' | 'B' | 'C' | 'D'
+export type HealthDimension =
+  | 'receivables'
+  | 'revenue_stability'
+  | 'client_diversification'
+  | 'payment_behaviour'
+  | 'growth_trajectory'
+export type InsightLevel = 'good' | 'warning' | 'critical'
+
+export interface HealthDimensionData {
+  score: number
+  reason: string
+  data_points: Record<string, unknown>
+}
+
+export interface HealthScore {
+  as_of: string
+  overall_score: number
+  grade: HealthGrade
+  receivables_score: number
+  revenue_stability_score: number
+  client_diversification_score: number
+  payment_behaviour_score: number
+  growth_trajectory_score: number
+  weights: Record<HealthDimension, number>
+  insights: string[]
+  insight_details: { level: InsightLevel; text: string }[]
+  score_data: Record<HealthDimension, HealthDimensionData>
+}
+
+export interface HealthHistoryPoint {
+  date: string
+  overall_score: number
+  grade: HealthGrade
+}
+
+export interface HealthScoreResponse {
+  current: HealthScore
+  history: HealthHistoryPoint[]
+}
+
+export type RiskFlag = 'slow_payer' | 'churned' | 'high_risk_overdue' | 'concentrated' | 'never_paid'
+
+interface RankedParty {
+  party_id: string
+  party_name: string
+}
+
+export interface ClientRankings {
+  as_of: string
+  by_revenue: (RankedParty & {
+    party_type: string
+    lifetime_revenue_paise: number
+    invoice_count: number
+    avg_days_to_pay: number | null
+  })[]
+  most_reliable: (RankedParty & { avg_days_to_pay: number; paid_invoice_count: number; fast_payer: boolean })[]
+  at_risk: (RankedParty & { risk_flags: RiskFlag[]; overdue_paise: number; outstanding_paise: number })[]
+  churned: (RankedParty & { last_invoice_date: string; lifetime_revenue_paise: number })[]
+  new_this_month: (RankedParty & { first_invoice_date: string; total_paise: number })[]
+}
+
+export interface PartyFinancialProfile {
+  party: { id: string; name: string; type: string }
+  as_of: string
+  as_customer: {
+    lifetime_revenue_paise: number
+    invoice_count: number
+    avg_invoice_value_paise: number
+    avg_days_to_pay: number | null
+    paid_invoice_count: number
+    overdue_incident_count: number
+    first_invoice_date: string | null
+    last_invoice_date: string | null
+    last_payment_date: string | null
+    outstanding_paise: number
+    overdue_paise: number
+    estimate_count: number
+    estimate_conversion_rate: number | null
+    risk_flags: RiskFlag[]
+    monthly_invoiced: { month_label: string; total_paise: number }[]
+  }
+  as_vendor: {
+    lifetime_spend_paise: number
+    invoice_count: number
+    avg_invoice_value_paise: number
+    avg_days_we_pay: number | null
+    last_invoice_date: string | null
+    outstanding_paise: number
+  }
+}

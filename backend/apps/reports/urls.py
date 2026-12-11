@@ -17,6 +17,12 @@ urlpatterns = [
         views.CashForecastScenarioView.as_view(),
         name="report-cash-forecast-scenario",
     ),
+    path("reports/health-score/", views.HealthScoreView.as_view(), name="report-health-score"),
+    path(
+        "reports/client-rankings/",
+        views.ClientRankingsView.as_view(),
+        name="report-client-rankings",
+    ),
     path(
         "reports/<slug:report>/export/",
         views.ReportExportView.as_view(),

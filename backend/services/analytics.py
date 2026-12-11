@@ -46,7 +46,7 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Coalesce, TruncDate, TruncMonth
+from django.db.models.functions import Coalesce, Least, TruncDate, TruncMonth
 from django.utils import timezone
 
 from apps.estimates.models import Estimate
@@ -354,7 +354,7 @@ def aging_invoices(
 # --- Trends -----------------------------------------------------------------------------
 
 
-def _by_month(qs, date_field: str, amount_field: str) -> dict[tuple[int, int], int]:
+def by_month(qs, date_field: str, amount_field: str) -> dict[tuple[int, int], int]:
     rows = (
         qs.annotate(month=TruncMonth(date_field, output_field=DateField()))
         .values("month")
@@ -364,19 +364,20 @@ def _by_month(qs, date_field: str, amount_field: str) -> dict[tuple[int, int], i
     return {(row["month"].year, row["month"].month): int(row["total"] or 0) for row in rows}
 
 
-def monthly_revenue_trend(workspace_id, months: int = 12) -> list:
-    """The last `months` calendar months (this month included), oldest first."""
+def monthly_revenue_trend(workspace_id, months: int = 12, as_of: date | None = None) -> list:
+    """The last `months` calendar months up to as_of's month (included), oldest first.
+    `as_of` defaults to the workspace's today."""
     workspace = resolve_workspace(workspace_id)
-    today = workspace_today(workspace)
+    today = as_of or workspace_today(workspace)
     year, month = shift_month(today.year, today.month, -(months - 1))
     start, end = date(year, month, 1), _month_end(today)
 
     def invoiced(direction):
         qs = report_invoices(workspace, direction).filter(doc_date__gte=start, doc_date__lte=end)
-        return _by_month(qs, "doc_date", "total_paise")
+        return by_month(qs, "doc_date", "total_paise")
 
     revenue, cost = invoiced(SENT), invoiced(RECEIVED)
-    collected = _by_month(
+    collected = by_month(
         report_payments(workspace).filter(
             invoice__direction=SENT, payment_date__gte=start, payment_date__lte=end
         ),
@@ -394,6 +395,83 @@ def monthly_revenue_trend(workspace_id, months: int = 12) -> list:
         }
         for y, m in months_between(start, end)
     ]
+
+
+# --- Collection timeliness / revenue mix (health score inputs, Phase 17C) ------------------
+
+
+def on_time_collection(workspace_id, direction: str, date_from: date, date_to: date) -> dict:
+    """Invoices due in [date_from, date_to] (dated by date_to): their value, and how much of
+    it was paid on or before each invoice's due date (capped at the invoice total).
+    For sent invoices that's how well customers pay us; for received ones, how well we pay.
+    Also counts invoices, of any due date, still unpaid 30+ days after it as of date_to."""
+    workspace = resolve_workspace(workspace_id)
+    on_time = Coalesce(
+        Subquery(
+            Payment.objects.filter(
+                invoice=OuterRef("pk"),
+                workspace=OuterRef("workspace"),
+                payment_date__lte=OuterRef("due_date"),
+            )
+            .order_by()
+            .values("invoice")
+            .annotate(total=Sum("amount_paise"))
+            .values("total"),
+            output_field=BigIntegerField(),
+        ),
+        Value(0),
+        output_field=BigIntegerField(),
+    )
+    due = (
+        report_invoices(workspace, direction)
+        .filter(due_date__gte=date_from, due_date__lte=date_to, doc_date__lte=date_to)
+        .annotate(on_time_paid=Least(on_time, F("total_paise")))
+        .aggregate(
+            count=Count("id"),
+            value=sum_paise("total_paise"),
+            on_time=sum_paise("on_time_paid"),
+        )
+    )
+    overdue_30 = (
+        _aging_queryset(workspace, direction, date_to)
+        .filter(due_date__lte=date_to - timedelta(days=30))
+        .count()
+    )
+    return {
+        "invoice_count": due["count"],
+        "due_value_paise": int(due["value"]),
+        "on_time_paise": int(due["on_time"]),
+        "on_time_percent": percent(int(due["on_time"]), int(due["value"]))
+        if due["count"]
+        else None,
+        "overdue_30_count": overdue_30,
+    }
+
+
+def revenue_by_party(workspace_id, date_from: date, date_to: date) -> list:
+    """Sent-invoice revenue per party in the period, largest first."""
+    workspace = resolve_workspace(workspace_id)
+    rows = (
+        report_invoices(workspace, SENT)
+        .filter(doc_date__gte=date_from, doc_date__lte=date_to)
+        .values("party_id", "party__display_name")
+        .annotate(total=Sum("total_paise"))
+        .order_by("-total", "party__display_name")
+    )
+    return [
+        {
+            "party_id": str(row["party_id"]),
+            "party_name": row["party__display_name"],
+            "revenue_paise": int(row["total"]),
+        }
+        for row in rows
+    ]
+
+
+def customer_count(workspace_id) -> int:
+    """Parties ever invoiced (sent invoices in report scope)."""
+    workspace = resolve_workspace(workspace_id)
+    return report_invoices(workspace, SENT).values("party_id").distinct().count()
 
 
 # --- GST ----------------------------------------------------------------------------------

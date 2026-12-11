@@ -9,6 +9,7 @@ import { DirectionBadge, PaymentStatusBadge, TimingStatusBadge } from '../invoic
 import { formatAmount } from '../invoices/format'
 import { partyTypeLabel } from './labels'
 import { ClientPortalCard } from './ClientPortalCard'
+import { FinancialSummaryCard } from './FinancialSummaryCard'
 import { ReminderOptOutCard } from './ReminderOptOutCard'
 
 /** Display text for a stored custom value; '' when unset (Field shows a dash). */
@@ -130,6 +131,8 @@ export default function PartyDetailPage() {
             </dl>
           )}
         </section>
+
+        <FinancialSummaryCard partyId={party.id} />
 
         <ClientPortalCard partyId={party.id} />
         <ReminderOptOutCard party={party} />

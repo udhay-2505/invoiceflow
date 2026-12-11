@@ -15,6 +15,7 @@ from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
 from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
+from services.client_intelligence import party_financial_profile
 
 HTTP_METHODS = ["get", "post", "put", "delete", "head", "options"]
 
@@ -149,6 +150,12 @@ class PartyViewSet(
         if changes:
             log_action(request, party, "updated", changes)
         return self._with_activity(response)
+
+    @action(detail=True, methods=["get"], url_path="financial-profile")
+    def financial_profile(self, request: Request, pk=None) -> Response:
+        """Customer and vendor metrics, fetched separately so the profile page loads fast."""
+        party = self.get_object()
+        return Response(party_financial_profile(self.get_workspace(), party.pk))
 
     @action(detail=False, methods=["get"], url_path="custom-types")
     def custom_types(self, request: Request) -> Response:
