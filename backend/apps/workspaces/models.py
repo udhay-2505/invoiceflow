@@ -39,6 +39,10 @@ class Workspace(models.Model):
     # Estimate numbering (Phase 10): est_prefix + next_estimate_number ("EST-0001").
     est_prefix = models.CharField(max_length=10, default="EST-")
     next_estimate_number = models.PositiveIntegerField(default=1)
+    # Cash flow forecast (Phase 17B): the bank balance at the end of the as-of date. May be
+    # negative (overdraft). The forecast is unavailable until updated_at is set.
+    opening_cash_balance_paise = models.BigIntegerField(default=0)
+    opening_cash_balance_updated_at = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -103,6 +107,61 @@ class WorkspaceTaxRate(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class RecurringCashItem(models.Model):
+    """A known non-invoice cash flow (rent, salaries, subscriptions) for the 90-day forecast
+    (Phase 17B; services/cashflow.py). Config data, not a financial record: hard-deleted."""
+
+    class Direction(models.TextChoices):
+        IN = "in", "Money in"
+        OUT = "out", "Money out"
+
+    class Frequency(models.TextChoices):
+        WEEKLY = "weekly", "Weekly"
+        MONTHLY = "monthly", "Monthly"
+        QUARTERLY = "quarterly", "Quarterly"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="recurring_items"
+    )
+    label = models.CharField(max_length=255)  # e.g. "Office Rent"
+    amount_paise = models.BigIntegerField()  # always positive; direction gives the sign
+    direction = models.CharField(max_length=10, choices=Direction.choices)
+    frequency = models.CharField(max_length=20, choices=Frequency.choices)
+    # monthly / quarterly: the day it falls on (the API allows 1–28; a larger day stored any
+    # other way falls on the month's last day). weekly: the first occurrence's day, or None
+    # to start tomorrow.
+    day_of_month = models.IntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "recurring_cash_items"
+        ordering = ["label"]
+        indexes = [models.Index(fields=["workspace", "is_active"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount_paise__gt=0), name="recurring_cash_items_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(direction__in=["in", "out"]),
+                name="recurring_cash_items_direction_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(frequency__in=["weekly", "monthly", "quarterly"]),
+                name="recurring_cash_items_frequency_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(day_of_month__isnull=True)
+                | (models.Q(day_of_month__gte=1) & models.Q(day_of_month__lte=31)),
+                name="recurring_cash_items_day_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.label
 
 
 class AuditLog(models.Model):

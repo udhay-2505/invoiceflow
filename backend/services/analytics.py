@@ -117,7 +117,7 @@ def month_label(year: int, month: int) -> str:
 # --- Shared query building blocks ---------------------------------------------------
 
 
-def _workspace(workspace_id) -> Workspace:
+def resolve_workspace(workspace_id) -> Workspace:
     if isinstance(workspace_id, Workspace):
         return workspace_id
     return Workspace.objects.get(pk=workspace_id)
@@ -169,7 +169,7 @@ def _payments_subquery(as_of: date | None = None):
     )
 
 
-def _sum(field, **conditions):
+def sum_paise(field, **conditions):
     condition = Q(**conditions) if conditions else None
     return Coalesce(Sum(field, filter=condition), 0, output_field=BigIntegerField())
 
@@ -204,11 +204,11 @@ def _invoice_summary(workspace: Workspace, direction: str, date_from: date, date
         workspace,
     )
     totals = qs.aggregate(
-        total=_sum("total_paise"),
-        collected=_sum("amount_paid_paise"),
+        total=sum_paise("total_paise"),
+        collected=sum_paise("amount_paid_paise"),
         # Per-invoice outstanding floored at 0 (status engine), so an overpayment on one
         # invoice never hides money still owed on another.
-        outstanding=_sum("outstanding_paise"),
+        outstanding=sum_paise("outstanding_paise"),
         invoice_count=_count(),
         paid_count=_count(payment_status="paid"),
         overdue_count=_count(timing_status="overdue"),
@@ -225,13 +225,13 @@ def _invoice_summary(workspace: Workspace, direction: str, date_from: date, date
 
 def revenue_summary(workspace_id, date_from: date, date_to: date) -> dict:
     """Sent invoices (receivables) dated in the period: value, collected, outstanding."""
-    return _invoice_summary(_workspace(workspace_id), SENT, date_from, date_to)
+    return _invoice_summary(resolve_workspace(workspace_id), SENT, date_from, date_to)
 
 
 def cost_summary(workspace_id, date_from: date, date_to: date) -> dict:
     """Received invoices (supplier bills) dated in the period. Same shape as
     revenue_summary; `paid_paise` is an alias of `collected_paise` (money paid out)."""
-    summary = _invoice_summary(_workspace(workspace_id), RECEIVED, date_from, date_to)
+    summary = _invoice_summary(resolve_workspace(workspace_id), RECEIVED, date_from, date_to)
     summary["paid_paise"] = summary["collected_paise"]
     return summary
 
@@ -274,7 +274,7 @@ def _aging_queryset(workspace: Workspace, direction: str, as_of: date):
 
 
 def _aging(workspace_id, direction: str, as_of: date | None) -> list:
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     as_of = as_of or workspace_today(workspace)
     rows = (
         _aging_queryset(workspace, direction, as_of)
@@ -318,7 +318,7 @@ def aging_invoices(
     workspace_id, direction: str, as_of: date | None = None, bucket: str = "90_plus", limit=100
 ) -> list:
     """The invoices in one aging bucket, most overdue first (for the "most urgent" list)."""
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     as_of = as_of or workspace_today(workspace)
     rows = (
         _aging_queryset(workspace, direction, as_of)
@@ -366,7 +366,7 @@ def _by_month(qs, date_field: str, amount_field: str) -> dict[tuple[int, int], i
 
 def monthly_revenue_trend(workspace_id, months: int = 12) -> list:
     """The last `months` calendar months (this month included), oldest first."""
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     today = workspace_today(workspace)
     year, month = shift_month(today.year, today.month, -(months - 1))
     start, end = date(year, month, 1), _month_end(today)
@@ -427,8 +427,8 @@ def _gst_side(workspace: Workspace, direction: str, date_from: date, date_to: da
         .filter(has_lines=False)
         .aggregate(
             count=Count("id"),
-            tax=_sum("tax_amount_paise"),
-            taxable=_sum(F("total_paise") - F("tax_amount_paise")),
+            tax=sum_paise("tax_amount_paise"),
+            taxable=sum_paise(F("total_paise") - F("tax_amount_paise")),
         )
     )
     if header_only["count"]:
@@ -446,7 +446,7 @@ def _gst_side(workspace: Workspace, direction: str, date_from: date, date_to: da
 def gst_summary(workspace_id, date_from: date, date_to: date) -> dict:
     """GST collected on sent invoices (output) and paid on received invoices (input), by
     rate, from line items. Invoices without lines appear as a rate_percent=None row."""
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     output_gst = _gst_side(workspace, SENT, date_from, date_to)
     input_gst = _gst_side(workspace, RECEIVED, date_from, date_to)
     output_total = sum(row["tax_paise"] for row in output_gst)
@@ -466,20 +466,20 @@ def gst_summary(workspace_id, date_from: date, date_to: date) -> dict:
 def cash_flow_actual(workspace_id, date_from: date, date_to: date) -> dict:
     """Money that actually moved: payments received on sent invoices (in) and payments
     made on received invoices (out), by payment_date."""
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     payments = report_payments(workspace).filter(
         payment_date__gte=date_from, payment_date__lte=date_to
     )
     totals = payments.aggregate(
-        cash_in=_sum("amount_paise", invoice__direction=SENT),
-        cash_out=_sum("amount_paise", invoice__direction=RECEIVED),
+        cash_in=sum_paise("amount_paise", invoice__direction=SENT),
+        cash_out=sum_paise("amount_paise", invoice__direction=RECEIVED),
     )
     rows = (
         payments.annotate(month=TruncMonth("payment_date", output_field=DateField()))
         .values("month")
         .annotate(
-            cash_in=_sum("amount_paise", invoice__direction=SENT),
-            cash_out=_sum("amount_paise", invoice__direction=RECEIVED),
+            cash_in=sum_paise("amount_paise", invoice__direction=SENT),
+            cash_out=sum_paise("amount_paise", invoice__direction=RECEIVED),
         )
         .order_by()
     )
@@ -519,7 +519,7 @@ def party_statement(workspace_id, party_id, date_from: date, date_to: date) -> d
       supplier bill -> credit, payment made on it    -> debit
     Raises Party.DoesNotExist when the party isn't in this workspace.
     """
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     party = Party.objects.get(pk=party_id, workspace=workspace)
     invoices = report_invoices(workspace).filter(party=party)
     payments = Payment.objects.filter(
@@ -534,11 +534,12 @@ def party_statement(workspace_id, party_id, date_from: date, date_to: date) -> d
     )
 
     inv_before = invoices.filter(doc_date__lt=date_from).aggregate(
-        debit=_sum("total_paise", direction=SENT), credit=_sum("total_paise", direction=RECEIVED)
+        debit=sum_paise("total_paise", direction=SENT),
+        credit=sum_paise("total_paise", direction=RECEIVED),
     )
     pay_before = payments.filter(payment_date__lt=date_from).aggregate(
-        debit=_sum("amount_paise", invoice__direction=RECEIVED),
-        credit=_sum("amount_paise", invoice__direction=SENT),
+        debit=sum_paise("amount_paise", invoice__direction=RECEIVED),
+        credit=sum_paise("amount_paise", invoice__direction=SENT),
     )
     opening = (
         int(inv_before["debit"])
@@ -640,7 +641,7 @@ def _estimates_sent(workspace: Workspace, date_from: date, date_to: date):
 def estimate_conversion(workspace_id, date_from: date, date_to: date) -> dict:
     """Funnel for estimates sent in the period. "Accepted" includes estimates that were
     converted straight to an invoice (conversion implies acceptance)."""
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     today = workspace_today(workspace)
     qs = _estimates_sent(workspace, date_from, date_to).annotate(
         status=estimate_status_annotation(today)
@@ -677,7 +678,7 @@ def estimate_conversion(workspace_id, date_from: date, date_to: date) -> dict:
 
 def estimates_sent_list(workspace_id, date_from: date, date_to: date, limit: int = 200) -> list:
     """The estimates behind estimate_conversion(), newest first, with derived status."""
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     tz = ZoneInfo(workspace.timezone)
     rows = (
         _estimates_sent(workspace, date_from, date_to)
@@ -726,7 +727,7 @@ def _alerts(workspace: Workspace, today: date, receivables) -> list:
     # Critical: receivables 30+ days overdue (one summary alert).
     old = receivables.filter(
         timing_status="overdue", due_date__lte=today - timedelta(days=OVERDUE_ALERT_DAYS)
-    ).aggregate(count=_count(), amount=_sum("outstanding_paise"), any_id=ArrayAgg("id"))
+    ).aggregate(count=_count(), amount=sum_paise("outstanding_paise"), any_id=ArrayAgg("id"))
     if old["count"]:
         n = old["count"]
         alerts.append(
@@ -749,8 +750,8 @@ def _alerts(workspace: Workspace, today: date, receivables) -> list:
     last_start = date(year, month, 1)
     last_same_day = min(last_start + timedelta(days=today.day - 1), _month_end(last_start))
     revenue = report_invoices(workspace, SENT).aggregate(
-        this_mtd=_sum("total_paise", doc_date__gte=month_start, doc_date__lte=today),
-        last_mtd=_sum("total_paise", doc_date__gte=last_start, doc_date__lte=last_same_day),
+        this_mtd=sum_paise("total_paise", doc_date__gte=month_start, doc_date__lte=today),
+        last_mtd=sum_paise("total_paise", doc_date__gte=last_start, doc_date__lte=last_same_day),
     )
     change = change_percent(int(revenue["this_mtd"]), int(revenue["last_mtd"]))
     if change is not None and change < -REVENUE_DROP_PERCENT:
@@ -802,7 +803,7 @@ def _alerts(workspace: Workspace, today: date, receivables) -> list:
 
 
 def dashboard_kpis(workspace_id) -> dict:
-    workspace = _workspace(workspace_id)
+    workspace = resolve_workspace(workspace_id)
     today = workspace_today(workspace)
     month_start = today.replace(day=1)
     year, month = shift_month(today.year, today.month, -1)
@@ -816,16 +817,18 @@ def dashboard_kpis(workspace_id) -> dict:
         Value(today, output_field=DateField()) - F("due_date"), output_field=DurationField()
     )
     rec = receivables.aggregate(
-        this_month=_sum("total_paise", doc_date__gte=month_start, doc_date__lte=_month_end(today)),
-        last_month=_sum("total_paise", doc_date__gte=last_start, doc_date__lte=last_end),
-        outstanding=_sum("outstanding_paise"),
+        this_month=sum_paise(
+            "total_paise", doc_date__gte=month_start, doc_date__lte=_month_end(today)
+        ),
+        last_month=sum_paise("total_paise", doc_date__gte=last_start, doc_date__lte=last_end),
+        outstanding=sum_paise("outstanding_paise"),
         outstanding_count=_count(outstanding_paise__gt=0),
-        overdue=_sum("outstanding_paise", timing_status="overdue"),
+        overdue=sum_paise("outstanding_paise", timing_status="overdue"),
         overdue_count=_count(timing_status="overdue"),
         overdue_avg=Avg(days_overdue, filter=Q(timing_status="overdue")),
     )
     collected_week = report_payments(workspace).aggregate(
-        total=_sum(
+        total=sum_paise(
             "amount_paise",
             invoice__direction=SENT,
             payment_date__gte=week_start,
@@ -833,7 +836,7 @@ def dashboard_kpis(workspace_id) -> dict:
         )
     )["total"]
     payables_week = annotate_status(report_invoices(workspace, RECEIVED), workspace).aggregate(
-        total=_sum("outstanding_paise", due_date__gte=week_start, due_date__lte=week_end)
+        total=sum_paise("outstanding_paise", due_date__gte=week_start, due_date__lte=week_end)
     )["total"]
     conversion = estimate_conversion(workspace, today - timedelta(days=30), today)
 

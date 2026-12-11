@@ -5,6 +5,7 @@ const TABS = [
   ['/settings/invoice-defaults', 'Invoice Defaults'],
   ['/settings/tax-rates', 'Tax Rates'],
   ['/settings/reminders', 'Reminders'],
+  ['/settings/cash-flow', 'Cash Flow'],
   ['/settings/custom-fields', 'Custom Fields'],
   ['/settings/online-payments', 'Online Payments'],
   ['/settings/team', 'Team'],

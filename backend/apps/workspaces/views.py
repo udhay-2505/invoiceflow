@@ -32,17 +32,21 @@ from apps.workspaces import logo as logo_service
 from apps.workspaces.audit import diff, log_action
 from apps.workspaces.membership import WRITE_ROLES
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
-from apps.workspaces.models import AuditLog, Workspace, WorkspaceTaxRate
+from apps.workspaces.models import AuditLog, RecurringCashItem, Workspace, WorkspaceTaxRate
 from apps.workspaces.serializers import (
+    OpeningBalanceSerializer,
+    RecurringCashItemSerializer,
     TaxRateSerializer,
     WorkspaceSettingsSerializer,
     logo_url,
+    opening_balance_payload,
     settings_snapshot,
 )
 from apps.workspaces.services import set_default_tax_rate
 from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
+from utils.dates import today_in_tz
 
 
 class AuditLogPagination(PageNumberPagination):
@@ -271,3 +275,105 @@ class TaxRateViewSet(
             rate.save(update_fields=["is_active", "updated_at"])
             log_action(request, rate, "deleted", {"name": rate.name, "rate_bps": rate.rate_bps})
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Cash flow forecast settings (Phase 17B) ---------------------------------------------
+
+
+class OpeningBalanceView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    """
+    GET  /api/workspace/opening-balance/   {balance_paise, balance, updated_at | null}
+    POST /api/workspace/opening-balance/   {balance: "150000.00", as_of_date?: YYYY-MM-DD}
+         balance may be negative (overdraft); as_of_date defaults to today and can't be
+         in the future. Owner/admin only (global role permission).
+    """
+
+    def get(self, request: Request) -> Response:
+        return Response(opening_balance_payload(self.get_workspace()))
+
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        workspace = Workspace.objects.select_for_update().get(pk=self.get_workspace().pk)
+        serializer = OpeningBalanceSerializer(data=request.data, context={"workspace": workspace})
+        serializer.is_valid(raise_exception=True)
+        before = opening_balance_payload(workspace)
+        workspace.opening_cash_balance_paise = serializer.validated_data["balance"]
+        workspace.opening_cash_balance_updated_at = serializer.validated_data.get(
+            "as_of_date"
+        ) or today_in_tz(workspace.timezone)
+        workspace.save(
+            update_fields=[
+                "opening_cash_balance_paise",
+                "opening_cash_balance_updated_at",
+                "updated_at",
+            ]
+        )
+        after = opening_balance_payload(workspace)
+        log_action(request, workspace, "opening_balance_updated", diff(before, after))
+        return Response(after)
+
+
+class RecurringCashItemViewSet(
+    EnvelopeMixin,
+    WorkspaceScopeMixin,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """
+    GET    /api/workspace/recurring-items/        active items (?include_inactive=true: all)
+    POST   /api/workspace/recurring-items/        {label, amount, direction, frequency,
+                                                   day_of_month}
+    PATCH  /api/workspace/recurring-items/{id}/   partial update (is_active=false pauses it)
+    DELETE /api/workspace/recurring-items/{id}/   hard delete (config data, not a record)
+    Every change is audit-logged. Reads: any role; writes: owner/admin.
+    """
+
+    serializer_class = RecurringCashItemSerializer
+    queryset = RecurringCashItem.objects.all()
+    pagination_class = None  # a short config list
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == "list":
+            if self.request.query_params.get("include_inactive", "").lower() not in ("true", "1"):
+                qs = qs.filter(is_active=True)
+        return qs.order_by("label", "id")
+
+    @staticmethod
+    def _snapshot(item: RecurringCashItem) -> dict:
+        return {
+            "label": item.label,
+            "amount_paise": item.amount_paise,
+            "direction": item.direction,
+            "frequency": item.frequency,
+            "day_of_month": item.day_of_month,
+            "is_active": item.is_active,
+        }
+
+    def perform_create(self, serializer):
+        item = serializer.save(workspace=self.get_workspace())
+        log_action(self.request, item, "created", self._snapshot(item))
+
+    def perform_update(self, serializer):
+        before = self._snapshot(serializer.instance)
+        item = serializer.save()
+        changes = diff(before, self._snapshot(item))
+        if changes:
+            log_action(self.request, item, "updated", changes)
+
+    def perform_destroy(self, instance):
+        snapshot = self._snapshot(instance)
+        entity_id = instance.id
+        instance.delete()
+        log_action(
+            self.request,
+            None,
+            "deleted",
+            snapshot,
+            entity_type="recurring_cash_item",
+            entity_id=entity_id,
+        )

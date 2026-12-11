@@ -187,3 +187,82 @@ export interface DateRange {
   date_from: string
   date_to: string
 }
+
+// --- Cash flow forecast (Phase 17B) ---
+
+export interface ForecastInvoiceItem {
+  type: 'invoice'
+  invoice_id: string
+  reference: string
+  party_name: string
+  amount_paise: number
+  due_date: string
+  delayed: boolean
+}
+
+export interface ForecastRecurringItem {
+  type: 'recurring'
+  recurring_item_id: string
+  label: string
+  amount_paise: number
+}
+
+export type ForecastItem = ForecastInvoiceItem | ForecastRecurringItem
+
+export interface ForecastDay {
+  date: string
+  inflows_paise: number
+  outflows_paise: number
+  net_paise: number
+  balance_paise: number
+  inflow_items: ForecastItem[]
+  outflow_items: ForecastItem[]
+}
+
+export interface CashForecast {
+  as_of: string
+  opening_balance_paise: number
+  opening_balance_date: string
+  received_since_opening_paise: number
+  paid_since_opening_paise: number
+  current_balance_paise: number
+  forecast_days: ForecastDay[]
+  summary: {
+    total_projected_inflows_paise: number
+    total_projected_outflows_paise: number
+    minimum_balance_paise: number
+    minimum_balance_date: string
+    cash_positive_throughout: boolean
+  }
+  scenario: { delay_days: number; invoice_ids: string[] } | null
+}
+
+export interface OpeningBalance {
+  balance_paise: number
+  balance: string
+  updated_at: string | null
+}
+
+export type CashDirection = 'in' | 'out'
+export type CashFrequency = 'weekly' | 'monthly' | 'quarterly'
+
+export interface RecurringCashItem {
+  id: string
+  label: string
+  amount: string
+  amount_paise: number
+  direction: CashDirection
+  frequency: CashFrequency
+  day_of_month: number | null
+  is_active: boolean
+  created_at: string
+}
+
+export interface RecurringCashItemInput {
+  label: string
+  amount: string
+  direction: CashDirection
+  frequency: CashFrequency
+  day_of_month: number | null
+  is_active?: boolean
+}

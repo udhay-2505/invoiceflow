@@ -11,6 +11,12 @@ urlpatterns = [
     )
     for slug in REPORTS
 ] + [
+    path("reports/cash-forecast/", views.CashForecastView.as_view(), name="report-cash-forecast"),
+    path(
+        "reports/cash-forecast/scenario/",
+        views.CashForecastScenarioView.as_view(),
+        name="report-cash-forecast-scenario",
+    ),
     path(
         "reports/<slug:report>/export/",
         views.ReportExportView.as_view(),

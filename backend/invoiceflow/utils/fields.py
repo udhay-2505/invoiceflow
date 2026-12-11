@@ -26,8 +26,9 @@ class AmountField(serializers.Field):
 
     MAX_INPUT_LENGTH = 30
 
-    def __init__(self, *, positive: bool = False, **kwargs):
+    def __init__(self, *, positive: bool = False, allow_negative: bool = False, **kwargs):
         self.positive = positive
+        self.allow_negative = allow_negative  # e.g. an overdrawn bank balance
         kwargs.setdefault("required", False)
         kwargs.setdefault("allow_null", True)
         super().__init__(**kwargs)
@@ -49,7 +50,7 @@ class AmountField(serializers.Field):
             paise = to_paise(text)
         except ValueError as exc:
             raise serializers.ValidationError("Enter a valid amount, e.g. 1234.50.") from exc
-        if paise < 0:
+        if paise < 0 and not self.allow_negative:
             raise serializers.ValidationError("Amount can't be negative.")
         if self.positive and paise == 0:
             raise serializers.ValidationError("Amount must be greater than zero.")

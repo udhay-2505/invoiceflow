@@ -20,6 +20,7 @@ import { formatDate, isoDate } from '../../utils/dates'
 import { formatINR } from '../../utils/money'
 import { EstimateStatusBadge } from '../estimates/components'
 import { AGING_COLORS, CASH_IN, CASH_OUT, COSTS, REVENUE, type MonthRow } from './chartTheme'
+import { ForecastSection } from './ForecastSection'
 import { AgingDonut, MonthBars } from './ReportCharts'
 
 // --- periods (Indian fiscal year: 1 Apr – 31 Mar; GST quarters Apr–Jun, Jul–Sep, …) ---
@@ -160,6 +161,17 @@ function PLTab({ range }: { range: Range }) {
 
 function CashFlowTab({ range }: { range: Range }) {
   const query = useReport<CashFlowReport>('cash-flow', { ...range })
+  return (
+    <div className="report-body">
+      <h2 className="report-section-title">Actual cash flow</h2>
+      <ActualCashFlow query={query} />
+      <h2 className="report-section-title">90-day forecast</h2>
+      <ForecastSection />
+    </div>
+  )
+}
+
+function ActualCashFlow({ query }: { query: ReturnType<typeof useReport<CashFlowReport>> }) {
   return (
     <Loading query={query}>
       {(d) => (

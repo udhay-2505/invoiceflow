@@ -16,8 +16,10 @@ from apps.parties.validators import (
     clean_phone,
 )
 from apps.workspaces.email import email_configured
-from apps.workspaces.models import Workspace, WorkspaceTaxRate
+from apps.workspaces.models import RecurringCashItem, Workspace, WorkspaceTaxRate
+from invoiceflow.utils.fields import AmountField, paise_to_str
 from services import razorpay_service
+from utils.dates import today_in_tz
 
 PREFIX_RE = re.compile(r"^[A-Za-z0-9-]{1,10}$")
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
@@ -240,3 +242,69 @@ class TaxRateSerializer(serializers.ModelSerializer):
                 "Make another rate the default instead (there's always one default)."
             )
         return value
+
+
+# --- Cash flow forecast settings (Phase 17B) ---------------------------------------------
+
+
+class OpeningBalanceSerializer(serializers.Serializer):
+    """POST /api/workspace/opening-balance/: the bank balance at the end of as_of_date."""
+
+    balance = AmountField(required=True, allow_null=False, allow_negative=True)
+    as_of_date = serializers.DateField(required=False)
+
+    def validate_as_of_date(self, value):
+        if value > today_in_tz(self.context["workspace"].timezone):
+            raise serializers.ValidationError("The as-of date can't be in the future.")
+        return value
+
+
+def opening_balance_payload(workspace) -> dict:
+    updated = workspace.opening_cash_balance_updated_at
+    return {
+        "balance_paise": workspace.opening_cash_balance_paise,
+        "balance": paise_to_str(workspace.opening_cash_balance_paise),
+        "updated_at": updated.isoformat() if updated else None,
+    }
+
+
+class RecurringCashItemSerializer(serializers.ModelSerializer):
+    amount = AmountField(source="amount_paise", positive=True, required=True, allow_null=False)
+    day_of_month = serializers.IntegerField(
+        min_value=1, max_value=28, required=False, allow_null=True
+    )
+
+    class Meta:
+        model = RecurringCashItem
+        fields = [
+            "id",
+            "label",
+            "amount",
+            "amount_paise",
+            "direction",
+            "frequency",
+            "day_of_month",
+            "is_active",
+            "created_at",
+        ]
+        read_only_fields = ["id", "amount_paise", "created_at"]
+        extra_kwargs = {"is_active": {"required": False}}
+
+    def validate_label(self, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise serializers.ValidationError("Enter a label, e.g. Office Rent.")
+        return value
+
+    def validate(self, attrs):
+        def current(name):
+            if name in attrs:
+                return attrs[name]
+            return getattr(self.instance, name) if self.instance is not None else None
+
+        frequency = current("frequency")
+        if frequency != RecurringCashItem.Frequency.WEEKLY and current("day_of_month") is None:
+            raise serializers.ValidationError(
+                {"day_of_month": ["Choose the day of the month it falls on (1–28)."]}
+            )
+        return attrs
