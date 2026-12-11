@@ -47,10 +47,8 @@ class Payment(models.Model):
     class Meta:
         db_table = "payments"
         ordering = ["-payment_date", "-created_at"]
-        indexes = [
-            models.Index(fields=["invoice"]),
-            models.Index(fields=["workspace", "payment_date"]),
-        ]
+        # invoice_id is already indexed by its foreign key.
+        indexes = [models.Index(fields=["workspace", "payment_date"])]
         constraints = [
             models.CheckConstraint(condition=Q(amount_paise__gt=0), name="payment_amount_positive"),
             models.CheckConstraint(

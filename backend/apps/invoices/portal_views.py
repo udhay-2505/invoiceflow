@@ -23,22 +23,20 @@ from apps.invoices.pdf import render_invoice_pdf
 from apps.payments import online
 from apps.payments.models import RazorpayOrder
 from apps.workspaces.logo import logo_response
+from apps.workspaces.portal import link_error_response
 from services import razorpay_service
 
 
-def gone() -> Response:
-    return Response(
-        {"error": {"message": "This link has expired.", "code": "link_expired"}},
-        status=status.HTTP_410_GONE,
-    )
+def gone(exc=None) -> Response:
+    return link_error_response(exc)
 
 
 class InvoicePortalView(PublicAPIView):
     def get(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
-        except portal.InvalidInvoiceToken:
-            return gone()
+        except portal.InvalidInvoiceToken as exc:
+            return gone(exc)
         response = Response({"data": portal.payload(invoice)})
         response["Cache-Control"] = "private, no-store"
         return response
@@ -48,8 +46,8 @@ class InvoicePortalLogoView(PublicAPIView):
     def get(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
-        except portal.InvalidInvoiceToken:
-            return gone()
+        except portal.InvalidInvoiceToken as exc:
+            return gone(exc)
         response = logo_response(invoice.workspace)
         if response is None:
             raise Http404()
@@ -60,8 +58,8 @@ class InvoicePortalPdfView(PublicAPIView):
     def get(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
-        except portal.InvalidInvoiceToken:
-            return gone()
+        except portal.InvalidInvoiceToken as exc:
+            return gone(exc)
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", invoice.invoice_number or "invoice").strip("-")
         response = HttpResponse(render_invoice_pdf(invoice), content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="invoice-{name}.pdf"'
@@ -75,8 +73,8 @@ class InvoicePortalRazorpayOrderView(PublicAPIView):
     def post(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
-        except portal.InvalidInvoiceToken:
-            return gone()
+        except portal.InvalidInvoiceToken as exc:
+            return gone(exc)
         try:
             order = online.create_order_for(invoice)
         except online.OnlinePaymentError as exc:
@@ -95,8 +93,8 @@ class InvoicePortalPaymentCallbackView(PublicAPIView):
     def post(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
-        except portal.InvalidInvoiceToken:
-            return gone()
+        except portal.InvalidInvoiceToken as exc:
+            return gone(exc)
         data = request.data if isinstance(request.data, dict) else {}
         order_id = str(data.get("razorpay_order_id") or "")
         payment_id = str(data.get("razorpay_payment_id") or "")

@@ -77,7 +77,7 @@ def test_invalid_currency_code_lowers_confidence(workspace):
     assert validation.currency_mismatch is False
 
 
-@pytest.mark.parametrize("bad", ["abc", "1e5", "₹1,180", "-5"])
+@pytest.mark.parametrize("bad", ["abc", "1e5", "$1,180", "-5"])
 def test_unparseable_or_negative_total_lowers_confidence(workspace, bad):
     out, _ = validate_fields(fields(total=bad), workspace)
     assert out["total"]["confidence"] == "low"
@@ -146,3 +146,33 @@ class TestPartyMatching:
             workspace=other_user.profile.workspace, type="customer", display_name="Hidden Co"
         )
         assert match_party(workspace, "Hidden Co") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("150000", "150000"),
+        ("1,50,000.00", "150000.00"),  # Indian grouping
+        ("150,000.00", "150000.00"),  # Western grouping
+        ("₹1,50,000.00", "150000.00"),
+        ("₹ 1,50,000", "150000"),
+        ("Rs. 1,50,000/-", "150000"),
+        ("Rs1500", "1500"),
+        ("INR 1,180.50", "1180.50"),
+        ("1180.50 INR", "1180.50"),
+        ("1 50 000", "150000"),
+    ],
+)
+def test_parse_amount_indian_formats(text, expected):
+    from decimal import Decimal
+
+    from apps.extraction.services import parse_amount
+
+    assert parse_amount(text) == Decimal(expected)
+
+
+@pytest.mark.parametrize("text", ["USD 100", "$100", "about 500", "1.2.3", "₹", "12abc"])
+def test_parse_amount_rejects_other_text(text):
+    from apps.extraction.services import parse_amount
+
+    assert parse_amount(text) is None

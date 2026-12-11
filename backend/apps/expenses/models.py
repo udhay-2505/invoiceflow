@@ -98,13 +98,20 @@ class Expense(models.Model):
 class ExpenseReceipt(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     expense = models.ForeignKey(Expense, on_delete=models.CASCADE, related_name="receipts")
-    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace", on_delete=models.CASCADE, related_name="expense_receipts"
+    )
     file_name = models.CharField(max_length=255)
     file_size = models.IntegerField()
     mime_type = models.CharField(max_length=100)
     storage_path = models.CharField(max_length=500)  # StorageBackend key
     uploaded_at = models.DateTimeField(auto_now_add=True)
-    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="expense_receipts",
+    )
 
     class Meta:
         db_table = "expense_receipts"

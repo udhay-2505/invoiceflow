@@ -352,14 +352,31 @@ class TestInvoicePortal:
     def test_invalid_token_is_410(self, api_client):
         response = api_client.get("/api/invoice-portal/not-a-token/")
         assert response.status_code == 410
-        assert response.json()["error"]["message"] == "This link has expired."
+        # A forged/mangled token isn't "expired": the page says the link isn't valid.
+        assert response.json()["error"]["code"] == "link_invalid"
 
     def test_expired_token_is_410(self, auth_client, api_client, customer, make_confirmed_invoice):
         invoice = make_confirmed_invoice(party_obj=customer)
         with mock.patch("django.core.signing.time.time", return_value=0):
             old = signing.TimestampSigner(salt=portal.SALT).sign(f"{invoice['id']}.nonce")
         Invoice.objects.filter(pk=invoice["id"]).update(share_token=old)
-        assert api_client.get(f"/api/invoice-portal/{old}/").status_code == 410
+        response = api_client.get(f"/api/invoice-portal/{old}/")
+        assert response.status_code == 410
+        assert response.json()["error"] == {
+            "message": "This link has expired. Ask the sender for a new one.",
+            "code": "link_expired",
+        }
+
+    def test_replaced_token_is_invalid_not_expired(
+        self, auth_client, api_client, customer, make_confirmed_invoice
+    ):
+        invoice = make_confirmed_invoice(party_obj=customer)
+        first = portal.ensure_share_token(Invoice.objects.get(pk=invoice["id"]))
+        Invoice.objects.filter(pk=invoice["id"]).update(share_token="")
+        portal.ensure_share_token(Invoice.objects.get(pk=invoice["id"]))  # a newer link
+        response = api_client.get(f"/api/invoice-portal/{first}/")
+        assert response.status_code == 410
+        assert response.json()["error"]["code"] == "link_invalid"
 
 
 def test_dev_console_backend_survives_a_non_utf8_console(settings):

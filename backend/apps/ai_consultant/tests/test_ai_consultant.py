@@ -130,6 +130,15 @@ class TestContext:
         # ~1,500 tokens ≈ 1,200 words
         assert len(ai_context.build_financial_context(ws.id).split()) < 1200
 
+    def test_no_strongest_area_when_all_scores_tie(self, ws, invoice):
+        invoice(10_000_00, due_in=5)
+        tied = {k: {"score": 50, "reason": "r"} for k in ai_context.DIMENSION_LABELS}
+        score = {"overall_score": 50, "grade": "C", "as_of": TODAY, "score_data": tied}
+        with mock.patch.object(ai_context.health_score, "compute_health_score", return_value=score):
+            context = ai_context.build_financial_context(ws.id)
+        assert "Weakest area" in context
+        assert "Strongest area" not in context
+
     def test_inr_formatting(self):
         assert ai_context.inr(1_50_000_00) == "₹1,50,000"
         assert ai_context.inr(12_34_56_789) == "₹12,34,568"

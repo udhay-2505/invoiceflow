@@ -128,7 +128,7 @@ def share_url(estimate: Estimate) -> str | None:
     return f"/estimate-portal/{estimate.share_token}" if estimate.share_token else None
 
 
-class InvalidPortalToken(Exception):
+class InvalidPortalToken(portal.InvalidToken):
     pass
 
 
@@ -138,7 +138,7 @@ def estimate_for_token(token: str, *, lock: bool = False) -> Estimate:
     try:
         estimate_id = portal.object_id_for(PORTAL_SALT, token)
     except portal.InvalidToken as exc:
-        raise InvalidPortalToken() from exc
+        raise InvalidPortalToken(expired=exc.expired) from exc
     qs = Estimate.objects.select_related("workspace", "party")
     if lock:
         qs = qs.select_for_update(of=("self",))

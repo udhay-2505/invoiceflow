@@ -30,7 +30,7 @@ from apps.invoices.services import find_duplicates
 from apps.parties.models import Party
 from apps.workspaces.models import Workspace
 from invoiceflow.utils.exceptions import Conflict
-from services.extraction import EXTRACTION_FIELDS, get_extraction_service
+from services.extraction import EXTRACTION_FIELDS, error_message, get_extraction_service
 from services.storage import get_storage_backend
 from utils.money import to_paise
 
@@ -74,11 +74,21 @@ def parse_date(value: str | None) -> date | None:
         return None
 
 
+# Currency markers the model sometimes leaves on an amount despite the prompt: "₹1,50,000",
+# "Rs. 1,50,000/-", "INR 1500". Removed before parsing; anything else still fails.
+_CURRENCY_MARKERS_RE = re.compile(r"^(?:₹|rs\.?|inr)\s*|\s*(?:/-|inr)$", re.IGNORECASE)
+
+
 def parse_amount(value: str | None) -> Decimal | None:
-    """A plain decimal amount (digit-grouping commas allowed), or None if unparseable."""
+    """A plain decimal amount, or None if unparseable. Allows digit-grouping commas in
+    Western or Indian style (1,50,000.00), spaces, and a leading ₹ / Rs. / INR or a trailing
+    "/-" or INR."""
     if not value:
         return None
-    text = value.strip().replace(",", "")
+    text = value.strip()
+    for _ in range(2):  # a prefix and a suffix
+        text = _CURRENCY_MARKERS_RE.sub("", text).strip()
+    text = text.replace(",", "").replace(" ", "")
     if not PLAIN_DECIMAL_RE.match(text):
         return None
     try:
@@ -370,6 +380,7 @@ def run_extraction(invoice: Invoice, workspace: Workspace) -> ExtractionOutcome:
                 "model_used": service.model_name,
                 "extracted_fields": fields if result.fields else {},
                 "raw_response": result.raw_response,
+                "error_code": (result.error_code or "unknown") if result.status == "failed" else "",
             },
         )
         changed = apply_to_invoice(invoice, fields, validation, previous_fields)
@@ -399,6 +410,15 @@ def extraction_payload(outcome: ExtractionOutcome) -> dict:
         "fields": outcome.fields,
         "validation": outcome.validation,
         "model_used": record.model_used,
+        # {code, message} when the extraction failed, else null.
+        "error": (
+            {
+                "code": record.error_code or "unknown",
+                "message": error_message(record.error_code or "unknown"),
+            }
+            if record.status == ExtractionRecord.Status.FAILED
+            else None
+        ),
         "extracted_at": record.updated_at.isoformat(),
         "user_confirmed_at": (
             record.user_confirmed_at.isoformat() if record.user_confirmed_at else None

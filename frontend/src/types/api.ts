@@ -285,6 +285,8 @@ export interface Extraction {
   fields: Record<ExtractionFieldName, ExtractionField>
   validation: ExtractionValidation
   model_used: string
+  /** Why it failed (status 'failed' only): a stable code and a message to show. */
+  error: { code: string; message: string } | null
   extracted_at: string
   user_confirmed_at: string | null
 }

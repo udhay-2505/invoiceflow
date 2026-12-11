@@ -53,6 +53,7 @@ from apps.workspaces.email import (
 )
 from apps.workspaces.logo import logo_response
 from apps.workspaces.mixins import WorkspaceContextMixin, WorkspaceScopeMixin
+from apps.workspaces.portal import link_error_response
 from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.pagination import StandardPagination
@@ -68,16 +69,8 @@ def locked_response(message: str, code: str) -> Response:
     )
 
 
-def gone_response() -> Response:
-    return Response(
-        {
-            "error": {
-                "message": "This link is invalid or has expired. Ask the sender for a new one.",
-                "code": "link_expired",
-            }
-        },
-        status=status.HTTP_410_GONE,
-    )
+def gone_response(exc=None) -> Response:
+    return link_error_response(exc)
 
 
 def line_summary(estimate: Estimate) -> list[dict]:
@@ -323,8 +316,8 @@ class EstimatePortalView(PublicAPIView):
     def get(self, request: Request, token: str) -> Response:
         try:
             estimate = services.estimate_for_token(token)
-        except services.InvalidPortalToken:
-            return gone_response()
+        except services.InvalidPortalToken as exc:
+            return gone_response(exc)
         response = Response({"data": services.portal_payload(estimate)})
         response["Cache-Control"] = "private, no-store"
         return response
@@ -336,8 +329,8 @@ class EstimatePortalLogoView(PublicAPIView):
     def get(self, request: Request, token: str):
         try:
             estimate = services.estimate_for_token(token)
-        except services.InvalidPortalToken:
-            return gone_response()
+        except services.InvalidPortalToken as exc:
+            return gone_response(exc)
         response = logo_response(estimate.workspace)
         if response is None:
             raise Http404()
@@ -353,8 +346,8 @@ class EstimatePortalRespondView(PublicAPIView):
         with transaction.atomic():
             try:
                 estimate = services.estimate_for_token(token, lock=True)
-            except services.InvalidPortalToken:
-                return gone_response()
+            except services.InvalidPortalToken as exc:
+                return gone_response(exc)
             current = services.status_of(estimate)
             if current not in ("draft", "sent"):
                 raise Conflict(services.BLOCKED_MESSAGES[current])

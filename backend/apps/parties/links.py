@@ -52,7 +52,7 @@ def revoke_portal_link(party: Party) -> bool:
     return True
 
 
-class InvalidLink(Exception):
+class InvalidLink(portal.InvalidToken):
     pass
 
 
@@ -61,7 +61,7 @@ def party_for_portal_token(token: str) -> Party:
     try:
         party_id = portal.object_id_for(CLIENT_PORTAL_SALT, token, LINK_MAX_AGE)
     except portal.InvalidToken as exc:
-        raise InvalidLink() from exc
+        raise InvalidLink(expired=exc.expired) from exc
     party = Party.objects.select_related("workspace").filter(pk=party_id).first()
     if party is None or not party.portal_token or party.portal_token != token:
         raise InvalidLink()

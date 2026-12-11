@@ -109,7 +109,11 @@ export default function InvoiceReviewPage() {
 
       {(extraction?.status === 'failed' || extract.isError) && !extracting && (
         <div className="warning-banner banner-orange" role="alert">
-          Extraction failed — please fill in the details manually.
+          <strong>Extraction failed.</strong>{' '}
+          {extract.isError
+            ? errorMessage(extract.error)
+            : (extraction?.error?.message ?? 'The AI service couldn’t read this document.')}{' '}
+          You can fill in the details manually.
         </div>
       )}
       {extraction?.status === 'partial' && !extracting && (

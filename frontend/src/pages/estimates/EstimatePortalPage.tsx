@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { errorMessage } from '../../api/client'
+import { errorCode, errorMessage } from '../../api/client'
 import { usePortalEstimate, useRespondToEstimate } from '../../hooks/useEstimates'
 import { formatDate } from '../../utils/dates'
 import { EstimateLinesTable, EstimateStatusBadge } from './components'
@@ -32,8 +32,8 @@ export default function EstimatePortalPage() {
     return (
       <main className="portal-page">
         <div className="portal-card">
-          <h1>{gone ? 'Link expired' : 'Something went wrong'}</h1>
-          <p>{gone ? 'This link is invalid or has expired. Ask the sender for a new one.' : errorMessage(error)}</p>
+          <h1>{gone ? (errorCode(error) === 'link_expired' ? 'Link expired' : 'Link not valid') : 'Something went wrong'}</h1>
+          <p>{errorMessage(error)}</p>
         </div>
       </main>
     )

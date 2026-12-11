@@ -26,6 +26,9 @@ class ExtractionRecord(models.Model):
     )
     status = models.CharField(max_length=20, choices=Status.choices)
     model_used = models.CharField(max_length=100)  # e.g. "gemini-2.5-flash"
+    # Why a failed extraction failed: a key of services.extraction.ERROR_MESSAGES (never the
+    # raw API error). Empty unless status is "failed".
+    error_code = models.CharField(max_length=40, blank=True, default="")
     # {field_name: {"value": str | None, "confidence": "high" | "medium" | "low"}}, after the
     # validation pass adjusted confidences. Validation notes themselves aren't stored.
     extracted_fields = models.JSONField(default=dict)

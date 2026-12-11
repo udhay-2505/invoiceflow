@@ -50,19 +50,43 @@ class FieldValue:
     confidence: Confidence
 
 
+# Why an extraction failed: stored on ExtractionRecord.error_code and shown to the user.
+# Never the raw API error (it can echo request details).
+ERROR_MESSAGES: dict[str, str] = {
+    "not_configured": "AI extraction isn't set up on this server (no Gemini API key).",
+    "auth_failed": "The AI service rejected the server's API key. Ask your administrator.",
+    "quota_exceeded": "The AI service's usage limit has been reached. Try again later.",
+    "timeout": "The AI service took too long to respond. Try Re-extract.",
+    "service_unavailable": "The AI service is temporarily unavailable. Try Re-extract shortly.",
+    "unreadable_file": (
+        "The AI service couldn't read this file. It may be damaged, password-protected "
+        "or not a supported PDF/image."
+    ),
+    "invalid_response": "The AI service returned an answer that couldn't be read. Try Re-extract.",
+    "no_invoice_data": "No invoice details were found in this document. Is it an invoice?",
+    "unknown": "Extraction failed unexpectedly. Try Re-extract.",
+}
+
+
+def error_message(code: str | None) -> str | None:
+    return ERROR_MESSAGES.get(code or "", ERROR_MESSAGES["unknown"]) if code else None
+
+
 @dataclass(frozen=True)
 class ExtractionResult:
     status: ExtractionStatus
     fields: dict[str, FieldValue] = field(default_factory=dict)
     raw_response: dict | None = None  # stored in ExtractionRecord for audit
+    error_code: str | None = None  # a key of ERROR_MESSAGES when status is "failed"
 
     @classmethod
-    def failed(cls) -> ExtractionResult:
+    def failed(cls, error_code: str = "unknown") -> ExtractionResult:
         """All fields null, so the user falls back to a manual form."""
         return cls(
             status="failed",
             fields={name: FieldValue(value=None, confidence="low") for name in EXTRACTION_FIELDS},
             raw_response=None,
+            error_code=error_code,
         )
 
 
@@ -80,7 +104,7 @@ class StubExtractionService(ExtractionService):
     model_name = "stub"
 
     def extract(self, file_path: str, mime_type: str) -> ExtractionResult:
-        return ExtractionResult.failed()
+        return ExtractionResult.failed("not_configured")
 
 
 # --- Gemini --------------------------------------------------------------------------
@@ -162,7 +186,9 @@ def parse_extraction(parsed: object, raw_response: dict | None = None) -> Extrac
     'failed' when none do (or the JSON isn't the expected object).
     """
     if not isinstance(parsed, dict):
-        return ExtractionResult(status="failed", fields={}, raw_response=raw_response)
+        return ExtractionResult(
+            status="failed", fields={}, raw_response=raw_response, error_code="invalid_response"
+        )
     fields: dict[str, FieldValue] = {}
     for name in EXTRACTION_FIELDS:
         entry = parsed.get(name)
@@ -178,7 +204,34 @@ def parse_extraction(parsed: object, raw_response: dict | None = None) -> Extrac
         status = "success"
     else:
         status = "partial"
-    return ExtractionResult(status=status, fields=fields, raw_response=raw_response)
+    return ExtractionResult(
+        status=status,
+        fields=fields,
+        raw_response=raw_response,
+        error_code="no_invoice_data" if status == "failed" else None,
+    )
+
+
+def classify_failure(exc: Exception) -> str:
+    """The ERROR_MESSAGES key for an exception raised while calling or parsing Gemini."""
+    if isinstance(exc, genai_errors.APIError):
+        code = exc.code or 0
+        if code == 429:
+            return "quota_exceeded"
+        if code in (401, 403):
+            return "auth_failed"
+        if code in (400, 413, 415, 422):
+            return "unreadable_file"
+        if code == 504:
+            return "timeout"
+        if code >= 500:
+            return "service_unavailable"
+        return "unknown"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, json.JSONDecodeError | PydanticValidationError):
+        return "invalid_response"
+    return "unknown"
 
 
 _AUDIT_EXCLUDE = {"sdk_http_response", "automatic_function_calling_history"}
@@ -237,7 +290,9 @@ class GeminiExtractionService(ExtractionService):
     def extract(self, file_path: str, mime_type: str) -> ExtractionResult:
         if not self.api_key:
             logger.warning("GEMINI_API_KEY is not set; skipping extraction.")
-            return ExtractionResult(status="failed", fields={}, raw_response=None)
+            return ExtractionResult(
+                status="failed", fields={}, raw_response=None, error_code="not_configured"
+            )
         try:
             data = Path(file_path).read_bytes()
             response = self._generate_with_timeout(data, mime_type)
@@ -245,10 +300,14 @@ class GeminiExtractionService(ExtractionService):
             parsed = json.loads(strip_code_fences(text))
             return parse_extraction(parsed, raw_response=_audit_copy(response))
         except Exception as exc:  # noqa: BLE001 — extraction must never break the upload flow
+            code = classify_failure(exc)
             logger.warning(
-                "Gemini extraction failed: %s: %s", type(exc).__name__, failure_reason(exc)
+                "Gemini extraction failed (%s): %s: %s",
+                code,
+                type(exc).__name__,
+                failure_reason(exc),
             )
-            return ExtractionResult(status="failed", fields={}, raw_response=None)
+            return ExtractionResult(status="failed", fields={}, raw_response=None, error_code=code)
 
     def _generate_with_timeout(self, data: bytes, mime_type: str):
         """Call Gemini with a hard wall-clock deadline.

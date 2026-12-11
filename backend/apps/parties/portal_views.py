@@ -37,22 +37,15 @@ from apps.parties.models import Party
 from apps.workspaces.audit import log_action
 from apps.workspaces.logo import logo_response
 from apps.workspaces.mixins import WorkspaceScopeMixin, get_in_workspace_or_403
+from apps.workspaces.portal import link_error_response
 from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.views import EnvelopeMixin
 
 MAX_PORTAL_INVOICES = 200
 
 
-def gone() -> Response:
-    return Response(
-        {
-            "error": {
-                "message": "This link has expired. Ask the sender for a new one.",
-                "code": "link_expired",
-            }
-        },
-        status=status.HTTP_410_GONE,
-    )
+def gone(exc=None) -> Response:
+    return link_error_response(exc)
 
 
 def portal_invoices(party: Party):
@@ -122,8 +115,8 @@ class ClientPortalView(PublicAPIView):
     def get(self, request: Request, token: str):
         try:
             party = links.party_for_portal_token(token)
-        except links.InvalidLink:
-            return gone()
+        except links.InvalidLink as exc:
+            return gone(exc)
         invoices = portal_invoices(party)
         totals = invoices.aggregate(
             invoiced=Sum("total_paise"),
@@ -173,8 +166,8 @@ class ClientPortalInvoiceView(PublicAPIView):
     def get(self, request: Request, token: str, invoice_number: str):
         try:
             party = links.party_for_portal_token(token)
-        except links.InvalidLink:
-            return gone()
+        except links.InvalidLink as exc:
+            return gone(exc)
         # Numbers can repeat: the most recent invoice with that number wins.
         invoice = (
             portal_invoices(party)
@@ -204,8 +197,8 @@ class ClientPortalLogoView(PublicAPIView):
     def get(self, request: Request, token: str):
         try:
             party = links.party_for_portal_token(token)
-        except links.InvalidLink:
-            return gone()
+        except links.InvalidLink as exc:
+            return gone(exc)
         response = logo_response(party.workspace)
         if response is None:
             raise Http404()

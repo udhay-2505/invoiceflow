@@ -260,3 +260,57 @@ def test_validation_error_logs_locations_not_values():
         reason = ex.failure_reason(exc)
     assert reason.startswith("1 validation error(s): total: int_parsing")
     assert "SECRET-INVOICE-VALUE" not in reason
+
+
+# --- failure classification (audit): the user sees why, never the raw error -------------
+
+
+def _api_error(code: int, status: str):
+    from google.genai import errors
+
+    body = {"error": {"code": code, "message": "secret details", "status": status}}
+    cls = errors.ClientError if code < 500 else errors.ServerError
+    return cls(code, body)
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "expected"),
+    [
+        (429, "RESOURCE_EXHAUSTED", "quota_exceeded"),
+        (400, "INVALID_ARGUMENT", "unreadable_file"),
+        (403, "PERMISSION_DENIED", "auth_failed"),
+        (503, "UNAVAILABLE", "service_unavailable"),
+        (504, "DEADLINE_EXCEEDED", "timeout"),
+        (404, "NOT_FOUND", "unknown"),
+    ],
+)
+def test_api_errors_are_classified(gemini, pdf_path, code, status, expected):
+    gemini.return_value.models.generate_content.side_effect = _api_error(code, status)
+    result = GeminiExtractionService().extract(pdf_path, "application/pdf")
+    assert result.status == "failed"
+    assert result.error_code == expected
+    assert "secret" not in ex.error_message(result.error_code)
+
+
+def test_failure_codes_for_other_errors(gemini, pdf_path, settings):
+    respond_with(gemini, "not json")
+    assert GeminiExtractionService().extract(pdf_path, "application/pdf").error_code == (
+        "invalid_response"
+    )
+    respond_with(gemini, json.dumps({name: {"value": None, "confidence": "low"} for name in FULL}))
+    assert GeminiExtractionService().extract(pdf_path, "application/pdf").error_code == (
+        "no_invoice_data"
+    )
+    respond_with(gemini, json.dumps(FULL))
+    assert GeminiExtractionService().extract(pdf_path, "application/pdf").error_code is None
+    settings.GEMINI_API_KEY = ""
+    assert GeminiExtractionService().extract(pdf_path, "application/pdf").error_code == (
+        "not_configured"
+    )
+
+
+def test_every_code_has_a_message():
+    for code in ex.ERROR_MESSAGES:
+        assert ex.error_message(code)
+    assert ex.error_message("made_up") == ex.ERROR_MESSAGES["unknown"]
+    assert ex.error_message(None) is None

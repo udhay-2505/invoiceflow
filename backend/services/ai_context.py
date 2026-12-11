@@ -254,9 +254,10 @@ def _health(ws, has_data: bool) -> list[str]:
         f"{dims[weakest]['reason']}"
     )
     strongest = max(dims, key=lambda d: dims[d]["score"])
-    lines.append(
-        f"- Strongest area: {DIMENSION_LABELS[strongest]} ({dims[strongest]['score']}/100)"
-    )
+    if dims[strongest]["score"] > dims[weakest]["score"]:
+        lines.append(
+            f"- Strongest area: {DIMENSION_LABELS[strongest]} ({dims[strongest]['score']}/100)"
+        )
     return lines
 
 

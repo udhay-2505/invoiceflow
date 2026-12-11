@@ -43,3 +43,9 @@ export function errorMessage(error: unknown): string {
   }
   return 'Something went wrong.'
 }
+
+/** The machine-readable code from an API error ({"error": {"code"}}), if any. */
+export function errorCode(error: unknown): string | undefined {
+  if (axios.isAxiosError<ApiErrorBody>(error)) return error.response?.data?.error?.code
+  return undefined
+}

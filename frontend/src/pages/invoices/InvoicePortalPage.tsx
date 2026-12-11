@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { useParams } from 'react-router-dom'
-import { errorMessage } from '../../api/client'
+import { errorCode, errorMessage } from '../../api/client'
 import { usePortalInvoice } from '../../hooks/useInvoices'
 import { formatDate } from '../../utils/dates'
 import { EstimateLinesTable } from '../estimates/components'
@@ -25,8 +25,8 @@ export default function InvoicePortalPage() {
     return (
       <main className="portal-page">
         <div className="portal-card">
-          <h1>{gone ? 'Link expired' : 'Something went wrong'}</h1>
-          <p>{gone ? 'This link has expired. Ask the sender for a new one.' : errorMessage(error)}</p>
+          <h1>{gone ? (errorCode(error) === 'link_expired' ? 'Link expired' : 'Link not valid') : 'Something went wrong'}</h1>
+          <p>{errorMessage(error)}</p>
         </div>
       </main>
     )

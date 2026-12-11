@@ -17,7 +17,7 @@ from invoiceflow.utils.fields import paise_to_str
 SALT = "invoiceflow.invoice-portal"
 
 
-class InvalidInvoiceToken(Exception):
+class InvalidInvoiceToken(portal.InvalidToken):
     pass
 
 
@@ -48,7 +48,7 @@ def invoice_for_token(token: str) -> Invoice:
     try:
         invoice_id = portal.object_id_for(SALT, token)
     except portal.InvalidToken as exc:
-        raise InvalidInvoiceToken() from exc
+        raise InvalidInvoiceToken(expired=exc.expired) from exc
     invoice = (
         Invoice.objects.select_related("workspace", "party")
         .prefetch_related("line_items", "payments")
