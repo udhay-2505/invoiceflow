@@ -50,6 +50,8 @@ export interface User {
   role: WorkspaceRole
   /** The active workspace (session). */
   workspace: Workspace
+  /** Server-side feature flags (Phase 17E). */
+  features?: { ai_consultant: boolean }
 }
 
 // --- Phase 15: team -------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 from zoneinfo import available_timezones
 
+from django.conf import settings
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
@@ -45,15 +46,20 @@ class UserSerializer(serializers.ModelSerializer):
 
     workspace = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
+    features = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "phone", "role", "workspace"]
+        fields = ["id", "email", "name", "phone", "role", "workspace", "features"]
         read_only_fields = fields
 
     def get_workspace(self, user: User) -> dict | None:
         membership = self.context.get("membership")
         return WorkspaceSerializer(membership.workspace).data if membership else None
+
+    def get_features(self, user: User) -> dict:
+        """Server-side feature flags the UI needs (it hides what's switched off)."""
+        return {"ai_consultant": settings.AI_CONSULTANT_ENABLED}
 
     def get_role(self, user: User) -> str | None:
         membership = self.context.get("membership")

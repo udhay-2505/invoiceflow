@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.alerts",
     "apps.goals",
+    "apps.ai_consultant",
 ]
 
 MIDDLEWARE = [
@@ -147,6 +148,11 @@ EXTRACTION_SERVICE = "services.extraction.GeminiExtractionService"
 EXTRACTION_TIMEOUT_SECONDS = env("EXTRACTION_TIMEOUT_SECONDS")
 GEMINI_API_KEY = env("GEMINI_API_KEY")
 GEMINI_MODEL = env("GEMINI_MODEL")
+
+# Phase 17E: AI Business Consultant (Gemini, same key and model as extraction).
+AI_CONSULTANT_ENABLED = env.bool("AI_CONSULTANT_ENABLED", default=True)
+AI_CONSULTANT_TIMEOUT_SECONDS = env.int("AI_CONSULTANT_TIMEOUT_SECONDS", default=30)
+AI_CONSULTANT_RATE_LIMIT_PER_HOUR = 20
 
 # Online payments (Phase 14). Off unless RAZORPAY_ENABLED=true AND both API keys are set.
 # The key secret and webhook secret never leave the server; only the key id (public) does.

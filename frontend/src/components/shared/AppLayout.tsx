@@ -6,6 +6,7 @@ import { switchWorkspace } from '../../api/team'
 import { useLogout, useMe } from '../../hooks/useAuth'
 import { useWorkspaces } from '../../hooks/useTeam'
 import { useInvoices } from '../../hooks/useInvoices'
+import { ConsultantLauncher } from '../consultant/ConsultantLauncher'
 import { useTaxRates, useWorkspaceSettings } from '../../hooks/useSettings'
 
 /** Count of overdue, confirmed, non-archived invoices. Shares the invoice-list cache key,
@@ -133,6 +134,14 @@ export function AppLayout() {
           <NavLink to="/parties">Parties</NavLink>
           <NavLink to="/items">Items</NavLink>
           <NavLink to="/reports">Reports</NavLink>
+          {user?.features?.ai_consultant && (
+            <NavLink to="/consultant" className="nav-with-icon">
+              <span aria-hidden="true" className="nav-icon">
+                ✦
+              </span>
+              Consultant
+            </NavLink>
+          )}
           <NavLink to="/settings" className={`nav-settings${inSettings ? ' active' : ''}`}>
             <span aria-hidden="true" className="nav-icon">
               ⚙
@@ -153,6 +162,7 @@ export function AppLayout() {
       <main className="app-main">
         <Outlet />
       </main>
+      <ConsultantLauncher />
     </div>
   )
 }

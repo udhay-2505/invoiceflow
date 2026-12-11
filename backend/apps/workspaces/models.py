@@ -303,6 +303,30 @@ class FinancialGoal(models.Model):
         return self.label
 
 
+class AIConversation(models.Model):
+    """A user's chat with the AI Business Consultant (Phase 17E; services/ai_consultant.py).
+    One per user per workspace. `messages` is a rolling window of the last 10 exchanges:
+    [{"role": "user" | "assistant", "content": str, "timestamp": ISO 8601}]."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="ai_conversations"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_conversations"
+    )
+    messages = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ai_conversations"
+        unique_together = [("workspace", "user")]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} in {self.workspace_id}: {len(self.messages)} messages"
+
+
 class AuditLog(models.Model):
     """Immutable record of a key action. Rows are never updated or deleted by the app:
     save() refuses to change an existing row and delete() refuses outright. (Deleting a
