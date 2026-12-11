@@ -5,11 +5,14 @@ import { useMe } from '../../hooks/useAuth'
 import { useExpenseSummary } from '../../hooks/useExpenses'
 import { useDashboardKpis, useDashboardSummary, useDeadlineAlerts, useRecentPayments } from '../../hooks/useDashboard'
 import type { DeadlineAlert } from '../../types/api'
-import type { DashboardAlert, DashboardKpis } from '../../types/reports'
+import { useDismissAlert } from '../../hooks/useAlerts'
+import type { BusinessAlert, DashboardKpis, GoalProgress } from '../../types/reports'
 import { formatDate } from '../../utils/dates'
 import { formatINR, formatINRFromDecimal } from '../../utils/money'
 import { DirectionBadge } from '../invoices/components'
 import { PAYMENT_METHOD_LABELS } from '../invoices/format'
+import { alertLink, GOAL_STATUS, SEVERITY } from '../reports/goalLabels'
+import { GoalBar } from '../reports/GoalBar'
 
 // Recharts is large; load it only when the dashboard is shown.
 const ActivityChart = lazy(() =>
@@ -97,47 +100,72 @@ function KpiGrid({ k }: { k: DashboardKpis | undefined }) {
   )
 }
 
-const SEVERITY_LABEL = { critical: 'Critical', warning: 'Warning', info: 'Info' } as const
-
-function alertKey(a: DashboardAlert) {
-  return `${a.type}:${a.entity_id ?? a.message}`
-}
-
-function alertLink(a: DashboardAlert): string | null {
-  if (a.entity_type === 'invoice' && a.entity_id) return `/invoices/${a.entity_id}`
-  if (a.entity_type === 'estimate' && a.entity_id) return `/estimates/${a.entity_id}`
-  if (a.type === 'invoice_overdue_30') return '/invoices?status=overdue'
-  if (a.type === 'revenue_drop') return '/reports?tab=pl'
-  return null
-}
-
-/** Alerts from the KPI endpoint. Dismissing hides an alert until the page is reloaded. */
-function AlertStrip({ alerts }: { alerts: DashboardAlert[] }) {
-  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
-  const visible = alerts.filter((a) => !dismissed.has(alertKey(a)))
-  if (visible.length === 0) return null
+/** Top 3 active alerts (Phase 17D). Dismissing is optimistic and stored server-side. */
+function AlertStrip({ alerts }: { alerts: BusinessAlert[] }) {
+  const dismiss = useDismissAlert()
+  if (alerts.length === 0) return null
   return (
-    <ul className="kpi-alerts" aria-label="Alerts">
-      {visible.map((a) => {
-        const link = alertLink(a)
-        return (
-          <li key={alertKey(a)} className={`kpi-alert kpi-alert-${a.severity}`}>
-            <span className="kpi-alert-severity">{SEVERITY_LABEL[a.severity]}</span>
-            <span className="kpi-alert-message">
-              {link ? <Link to={link}>{a.message}</Link> : a.message}
-            </span>
-            <button
-              type="button"
-              className="btn-link kpi-alert-dismiss"
-              aria-label={`Dismiss: ${a.message}`}
-              onClick={() => setDismissed((d) => new Set(d).add(alertKey(a)))}
-            >
-              ✕
-            </button>
+    <section className="card-wide kpi-alerts-wrap" aria-labelledby="dashboard-alerts">
+      <div className="section-header">
+        <h2 id="dashboard-alerts" className="sr-only">
+          Alerts
+        </h2>
+        <Link to="/reports?tab=alerts" className="small kpi-alerts-all">
+          View all alerts →
+        </Link>
+      </div>
+      <ul className="kpi-alerts">
+        {alerts.map((a) => {
+          const link = alertLink(a)
+          return (
+            <li key={a.id} className={`kpi-alert kpi-alert-${a.severity}`}>
+              <span className="kpi-alert-severity">
+                <span aria-hidden="true">{SEVERITY[a.severity].icon}</span> {SEVERITY[a.severity].label}
+              </span>
+              <span className="kpi-alert-message">{link ? <Link to={link}>{a.title}</Link> : a.title}</span>
+              <button
+                type="button"
+                className="btn-link kpi-alert-dismiss"
+                aria-label={`Dismiss: ${a.title}`}
+                onClick={() => dismiss.mutate(a.id)}
+              >
+                ✕
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+const DASHBOARD_GOALS = 3
+
+/** Up to 3 active goals as slim progress bars (Phase 17D). */
+function GoalWidget({ goals }: { goals: GoalProgress[] }) {
+  if (goals.length === 0) return null
+  return (
+    <section className="card card-wide goal-widget" aria-labelledby="dashboard-goals">
+      <div className="section-header">
+        <h2 id="dashboard-goals">Goals</h2>
+        <Link to="/reports?tab=goals" className="small">
+          Manage Goals
+        </Link>
+      </div>
+      <ul className="goal-widget-list">
+        {goals.slice(0, DASHBOARD_GOALS).map((g) => (
+          <li key={g.goal_id}>
+            <div className="goal-widget-head">
+              <span>{g.label}</span>
+              <span className="muted small">
+                {g.progress_percent}% · {GOAL_STATUS[g.status].label}
+              </span>
+            </div>
+            <GoalBar goal={g} />
           </li>
-        )
-      })}
-    </ul>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -309,8 +337,9 @@ export default function DashboardPage() {
       {isError && <p className="form-error">{errorMessage(error)}</p>}
 
       <div className="dashboard-grid" aria-busy={isPending}>
-        {k && <AlertStrip alerts={k.top_alerts} />}
         <KpiGrid k={k} />
+        {k && <GoalWidget goals={k.goals} />}
+        {k && <AlertStrip alerts={k.alerts} />}
 
         <ExpensesRow />
 

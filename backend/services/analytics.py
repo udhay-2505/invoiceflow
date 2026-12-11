@@ -38,6 +38,7 @@ from django.db.models import (
     Exists,
     ExpressionWrapper,
     F,
+    Min,
     OuterRef,
     Q,
     QuerySet,
@@ -47,7 +48,6 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import Coalesce, Least, TruncDate, TruncMonth
-from django.utils import timezone
 
 from apps.estimates.models import Estimate
 from apps.invoices.models import Invoice, InvoiceLineItem
@@ -55,7 +55,6 @@ from apps.invoices.services import annotate_status, workspace_today
 from apps.parties.models import Party
 from apps.payments.models import Payment
 from apps.workspaces.models import Workspace
-from utils.money import format_inr
 from utils.status import due_soon_cutoff, estimate_status_annotation, status_annotations
 
 SENT = Invoice.Direction.INCOMING  # issued by us: receivable
@@ -788,41 +787,11 @@ def estimates_sent_list(workspace_id, date_from: date, date_to: date, limit: int
 
 # --- Dashboard ------------------------------------------------------------------------------
 
-SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2}
-MAX_ALERTS = 5
-OVERDUE_ALERT_DAYS = 30
-REVENUE_DROP_PERCENT = 20
-ESTIMATE_UNINVOICED_DAYS = 7
 
-
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
-
-
-def _alerts(workspace: Workspace, today: date, receivables) -> list:
-    alerts = []
-
-    # Critical: receivables 30+ days overdue (one summary alert).
-    old = receivables.filter(
-        timing_status="overdue", due_date__lte=today - timedelta(days=OVERDUE_ALERT_DAYS)
-    ).aggregate(count=_count(), amount=sum_paise("outstanding_paise"), any_id=ArrayAgg("id"))
-    if old["count"]:
-        n = old["count"]
-        alerts.append(
-            {
-                "type": "invoice_overdue_30",
-                "severity": "critical",
-                "message": (
-                    f"{_plural(n, 'invoice')} {'is' if n == 1 else 'are'} "
-                    f"{OVERDUE_ALERT_DAYS}+ days overdue · {format_inr(int(old['amount']))} at risk"
-                ),
-                "entity_type": "invoice" if n == 1 else None,
-                "entity_id": str(old["any_id"][0]) if n == 1 else None,
-            }
-        )
-
-    # Warning: revenue so far this month vs the same days last month. Comparing a part
-    # month with a whole one would raise this alert at the start of every month.
+def month_to_date_revenue(workspace_id, today: date) -> dict:
+    """Sent-invoice revenue this month so far vs last month up to the same day. Comparing a
+    part month with a whole one would show a "drop" at the start of every month."""
+    workspace = resolve_workspace(workspace_id)
     month_start = today.replace(day=1)
     year, month = shift_month(today.year, today.month, -1)
     last_start = date(year, month, 1)
@@ -831,53 +800,35 @@ def _alerts(workspace: Workspace, today: date, receivables) -> list:
         this_mtd=sum_paise("total_paise", doc_date__gte=month_start, doc_date__lte=today),
         last_mtd=sum_paise("total_paise", doc_date__gte=last_start, doc_date__lte=last_same_day),
     )
-    change = change_percent(int(revenue["this_mtd"]), int(revenue["last_mtd"]))
-    if change is not None and change < -REVENUE_DROP_PERCENT:
-        alerts.append(
-            {
-                "type": "revenue_drop",
-                "severity": "warning",
-                "message": (
-                    f"Revenue is down {abs(change):.0f}% this month: "
-                    f"{format_inr(int(revenue['this_mtd']))} so far vs "
-                    f"{format_inr(int(revenue['last_mtd']))} by the same day last month"
-                ),
-                "entity_type": None,
-                "entity_id": None,
-            }
-        )
+    this_mtd, last_mtd = int(revenue["this_mtd"]), int(revenue["last_mtd"])
+    return {
+        "this_month_paise": this_mtd,
+        "last_month_paise": last_mtd,
+        "last_month_to_date": last_same_day.isoformat(),
+        "change_percent": change_percent(this_mtd, last_mtd),
+    }
 
-    # Info: estimates accepted 7+ days ago that haven't been invoiced.
-    cutoff = timezone.now() - timedelta(days=ESTIMATE_UNINVOICED_DAYS)
-    waiting = (
-        Estimate.objects.filter(
-            workspace=workspace,
-            accepted_at__isnull=False,
-            accepted_at__lte=cutoff,
-            converted_invoice__isnull=True,
-        )
-        .order_by("accepted_at")
-        .values("id", "estimate_number", "party__display_name", "accepted_at")[:MAX_ALERTS]
+
+def overdue_receivables_paise(workspace_id) -> int:
+    """Outstanding on sent invoices past their due date, today."""
+    workspace = resolve_workspace(workspace_id)
+    return int(
+        annotate_status(report_invoices(workspace, SENT), workspace).aggregate(
+            total=sum_paise("outstanding_paise", timing_status="overdue")
+        )["total"]
     )
-    now = timezone.now()
-    for row in waiting:
-        days = (now - row["accepted_at"]).days
-        party = f" for {row['party__display_name']}" if row["party__display_name"] else ""
-        alerts.append(
-            {
-                "type": "estimate_not_invoiced",
-                "severity": "info",
-                "message": (
-                    f"Estimate {row['estimate_number']}{party} was accepted "
-                    f"{_plural(days, 'day')} ago but hasn't been invoiced"
-                ),
-                "entity_type": "estimate",
-                "entity_id": str(row["id"]),
-            }
-        )
 
-    alerts.sort(key=lambda a: SEVERITY_ORDER[a["severity"]])
-    return alerts[:MAX_ALERTS]
+
+def new_customer_count(workspace_id, date_from: date, date_to: date) -> int:
+    """Parties whose first-ever sent invoice is dated in the period."""
+    workspace = resolve_workspace(workspace_id)
+    return (
+        report_invoices(workspace, SENT)
+        .values("party_id")
+        .annotate(first=Min("doc_date"))
+        .filter(first__gte=date_from, first__lte=date_to)
+        .count()
+    )
 
 
 def dashboard_kpis(workspace_id) -> dict:
@@ -933,5 +884,4 @@ def dashboard_kpis(workspace_id) -> dict:
         "payables_due_this_week_paise": int(payables_week),
         "estimate_conversion_rate_30d": conversion["conversion_rate_percent"],
         "estimates_sent_30d": conversion["total_sent"],
-        "top_alerts": _alerts(workspace, today, receivables),
     }

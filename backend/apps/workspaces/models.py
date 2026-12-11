@@ -197,6 +197,112 @@ class BusinessHealthSnapshot(models.Model):
         return f"{self.workspace_id} {self.snapshot_date}: {self.overall_score}"
 
 
+class BusinessAlert(models.Model):
+    """A generated business alert (Phase 17D; services/alert_engine.py).
+
+    `dedupe_key` identifies one occurrence (e.g. "invoice_overdue_7:<invoice id>" or
+    "revenue_drop:2026-12"). It's unique per workspace, so reruns — even concurrent ones —
+    never duplicate an alert, and a dismissed occurrence isn't raised again; the next
+    occurrence (next period, a new shortfall date…) gets a new key. Alerts whose condition
+    has cleared (invoice paid, estimate converted…) are dismissed by the engine with
+    dismissed_by left empty."""
+
+    class Severity(models.TextChoices):
+        INFO = "info", "Info"
+        WARNING = "warning", "Warning"
+        CRITICAL = "critical", "Critical"
+
+    class EntityType(models.TextChoices):
+        INVOICE = "invoice", "Invoice"
+        PARTY = "party", "Party"
+        ESTIMATE = "estimate", "Estimate"
+        WORKSPACE = "workspace", "Workspace"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="alerts")
+    alert_type = models.CharField(max_length=50)
+    severity = models.CharField(max_length=10, choices=Severity.choices)
+    title = models.CharField(max_length=255)
+    body = models.TextField()
+    entity_type = models.CharField(max_length=50, choices=EntityType.choices, blank=True)
+    entity_id = models.UUIDField(null=True, blank=True)
+    dedupe_key = models.CharField(max_length=150)
+    is_dismissed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    dismissed_at = models.DateTimeField(null=True, blank=True)
+    dismissed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        db_table = "business_alerts"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["workspace", "is_dismissed", "created_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "dedupe_key"], name="business_alerts_unique_occurrence"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(severity__in=["info", "warning", "critical"]),
+                name="business_alerts_severity_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.severity}: {self.title}"
+
+
+class FinancialGoal(models.Model):
+    """A financial target with live progress (Phase 17D; services/goals.py).
+
+    target_value_paise holds paise for revenue / overdue goals, basis points for
+    collection_rate (95% = 9500) and count × 100 for new_clients — i.e. the entered
+    value × 100 in every case."""
+
+    class GoalType(models.TextChoices):
+        MONTHLY_REVENUE = "monthly_revenue", "Monthly Revenue Target"
+        QUARTERLY_REVENUE = "quarterly_revenue", "Quarterly Revenue Target"
+        ANNUAL_REVENUE = "annual_revenue", "Annual Revenue Target"
+        COLLECTION_RATE = "collection_rate", "Collection Rate (% paid on time)"
+        NEW_CLIENTS = "new_clients", "New Clients This Month"
+        OVERDUE_REDUCTION = "overdue_reduction", "Reduce Overdue Below Amount"
+
+    class Period(models.TextChoices):
+        MONTHLY = "monthly", "Monthly"
+        QUARTERLY = "quarterly", "Quarterly"
+        ANNUAL = "annual", "Annual"
+        ONE_TIME = "one_time", "One Time"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="goals")
+    goal_type = models.CharField(max_length=50, choices=GoalType.choices)
+    label = models.CharField(max_length=255)
+    target_value_paise = models.BigIntegerField()
+    period = models.CharField(max_length=20, choices=Period.choices)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "financial_goals"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["workspace", "is_active"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(target_value_paise__gt=0),
+                name="financial_goals_target_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(end_date__gt=models.F("start_date")),
+                name="financial_goals_dates_ordered",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.label
+
+
 class AuditLog(models.Model):
     """Immutable record of a key action. Rows are never updated or deleted by the app:
     save() refuses to change an existing row and delete() refuses outright. (Deleting a

@@ -20,5 +20,7 @@ urlpatterns = [
     path("api/", include("apps.dashboard.urls")),
     path("api/", include("apps.export.urls")),
     path("api/", include("apps.reports.urls")),
+    path("api/", include("apps.alerts.urls")),
+    path("api/", include("apps.goals.urls")),
     path("api/", include("apps.workspaces.urls")),
 ]

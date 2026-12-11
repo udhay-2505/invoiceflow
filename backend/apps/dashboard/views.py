@@ -1,6 +1,6 @@
 """Dashboard endpoints (auth required; scoped to the caller's workspace).
 
-GET /api/dashboard/           Phase 17A KPIs + alerts (services/analytics.dashboard_kpis)
+GET /api/dashboard/           Phase 17A KPIs + 17D alerts (top 3) and goal progress
 GET /api/dashboard/summary/   (pre-17A totals; kept for API compatibility)
 GET /api/dashboard/chart/?view=weekly|monthly|yearly&period=0
 """
@@ -10,17 +10,34 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.alerts.serializers import BusinessAlertSerializer
 from apps.dashboard import services
 from apps.workspaces.mixins import WorkspaceScopeMixin
 from invoiceflow.utils.views import EnvelopeMixin
-from services import analytics
+from services import alert_engine, analytics, goals
 
 MAX_PERIOD_OFFSET = 1000
 
 
+DASHBOARD_ALERTS = 3
+
+
 class KpiView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    """KPIs plus the top 3 active alerts (critical first) and every active goal's progress.
+    Alerts are generated here at most once a day per workspace (alert_engine.generate_if_due)
+    so they exist even before the daily job is scheduled."""
+
     def get(self, request: Request) -> Response:
-        return Response(analytics.dashboard_kpis(self.get_workspace()))
+        workspace = self.get_workspace()
+        alert_engine.generate_if_due(workspace)
+        alerts = alert_engine.active_alerts(workspace)[:DASHBOARD_ALERTS]
+        return Response(
+            {
+                **analytics.dashboard_kpis(workspace),
+                "alerts": BusinessAlertSerializer(alerts, many=True).data,
+                "goals": goals.compute_all_goals(workspace),
+            }
+        )
 
 
 class SummaryView(EnvelopeMixin, WorkspaceScopeMixin, APIView):

@@ -335,3 +335,18 @@ def client_rankings(workspace_id) -> dict:
             {**pick(c, "first_invoice_date"), "total_paise": c["this_month_paise"]} for c in new
         ],
     }
+
+
+def customer_summaries(workspace_id) -> list[dict]:
+    """Every customer (party with sent invoices): lifetime revenue and last invoice date."""
+    workspace = resolve_workspace(workspace_id)
+    today = workspace_today(workspace)
+    return [
+        {
+            "party_id": party_id,
+            "party_name": row["party__display_name"],
+            "lifetime_revenue_paise": int(row["total"]),
+            "last_invoice_date": row["last_invoice"],
+        }
+        for party_id, row in _party_rows(workspace, SENT, today).items()
+    ]

@@ -42,6 +42,8 @@ INSTALLED_APPS = [
     "apps.dashboard",
     "apps.export",
     "apps.reports",
+    "apps.alerts",
+    "apps.goals",
 ]
 
 MIDDLEWARE = [

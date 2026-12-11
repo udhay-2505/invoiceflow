@@ -148,12 +148,70 @@ export interface TrendMonth {
 
 export type AlertSeverity = 'critical' | 'warning' | 'info'
 
-export interface DashboardAlert {
-  type: string
+export type AlertEntityType = 'invoice' | 'party' | 'estimate' | 'workspace' | ''
+
+/** A generated business alert (Phase 17D). */
+export interface BusinessAlert {
+  id: string
+  alert_type: string
   severity: AlertSeverity
-  message: string
-  entity_type: 'invoice' | 'estimate' | null
+  title: string
+  body: string
+  entity_type: AlertEntityType
   entity_id: string | null
+  is_dismissed: boolean
+  created_at: string
+  dismissed_at: string | null
+  dismissed_by: number | string | null
+}
+
+export type GoalType =
+  | 'monthly_revenue'
+  | 'quarterly_revenue'
+  | 'annual_revenue'
+  | 'collection_rate'
+  | 'new_clients'
+  | 'overdue_reduction'
+export type GoalPeriod = 'monthly' | 'quarterly' | 'annual' | 'one_time'
+export type GoalUnit = 'paise' | 'basis_points' | 'count'
+export type GoalStatus = 'achieved' | 'on_track' | 'behind' | 'missed' | 'not_started' | 'no_data'
+
+/** Goal progress (services/goals.py). Values are in `unit`: paise, basis points or count × 100. */
+export interface GoalProgress {
+  goal_id: string
+  goal_type: GoalType
+  label: string
+  period: GoalPeriod
+  start_date: string
+  end_date: string
+  unit: GoalUnit
+  target_value_paise: number
+  current_value_paise: number
+  progress_percent: number
+  is_achieved: boolean
+  days_remaining: number
+  on_track: boolean
+  projected_value_paise: number
+  has_data: boolean
+  status: GoalStatus
+}
+
+/** GET /api/goals/: the goal record plus its progress. */
+export interface FinancialGoal extends GoalProgress {
+  id: string
+  /** As entered: rupees, percent or a whole number, as a decimal string. */
+  target_value: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface GoalInput {
+  goal_type: GoalType
+  label: string
+  target_value: string
+  period: GoalPeriod
+  start_date: string
+  end_date: string
 }
 
 export interface DashboardKpis {
@@ -170,7 +228,9 @@ export interface DashboardKpis {
   payables_due_this_week_paise: number
   estimate_conversion_rate_30d: number
   estimates_sent_30d: number
-  top_alerts: DashboardAlert[]
+  /** Top 3 undismissed alerts, critical first. */
+  alerts: BusinessAlert[]
+  goals: GoalProgress[]
 }
 
 export type ReportSlug =

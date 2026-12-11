@@ -494,7 +494,6 @@ KPI_KEYS = {
     "collected_this_week_paise",
     "payables_due_this_week_paise",
     "estimate_conversion_rate_30d",
-    "top_alerts",
 }
 
 
@@ -522,41 +521,18 @@ class TestDashboardKpis:
         assert kpis["collected_this_week_paise"] == 4_000
         assert kpis["payables_due_this_week_paise"] == 9_000
 
-    def test_overdue_30_alert_is_critical(self, ws, make_invoice):
-        make_invoice(45_000, due_date=days_ago(35))
-        alerts = analytics.dashboard_kpis(ws.id)["top_alerts"]
-        assert alerts[0]["type"] == "invoice_overdue_30"
-        assert alerts[0]["severity"] == "critical"
-        assert "₹450.00 at risk" in alerts[0]["message"]
-
-    def test_revenue_drop_alert(self, ws, make_invoice):
+    def test_month_to_date_revenue(self, ws, make_invoice):
+        # 17D moved the dashboard alerts to services/alert_engine; the revenue comparison
+        # they used lives on here.
         make_invoice(100_000, invoice_date=date(2026, 11, 3))
+        make_invoice(50_000, invoice_date=date(2026, 11, 20))  # after the same day last month
         make_invoice(10_000, invoice_date=date(2026, 12, 3))
-        alerts = analytics.dashboard_kpis(ws.id)["top_alerts"]
-        assert [a["type"] for a in alerts] == ["revenue_drop"]
-        assert alerts[0]["severity"] == "warning"
 
-    def test_accepted_estimate_not_invoiced_alert(self, ws, customer):
-        estimate = Estimate.objects.create(
-            workspace=ws,
-            party=customer,
-            estimate_number="EST-9",
-            estimate_date=TODAY,
-            sent_at=datetime.now(UTC) - timedelta(days=12),
-            accepted_at=datetime.now(UTC) - timedelta(days=9),
-            total_paise=1_000,
-        )
-        alerts = analytics.dashboard_kpis(ws.id)["top_alerts"]
-        assert alerts == [
-            {
-                "type": "estimate_not_invoiced",
-                "severity": "info",
-                "message": "Estimate EST-9 for Sharma Textiles was accepted 9 days ago "
-                "but hasn't been invoiced",
-                "entity_type": "estimate",
-                "entity_id": str(estimate.id),
-            }
-        ]
+        mtd = analytics.month_to_date_revenue(ws.id, TODAY)
+
+        assert mtd["this_month_paise"] == 10_000
+        assert mtd["last_month_paise"] == 100_000
+        assert mtd["change_percent"] == -90.0
 
 
 # --- API ---------------------------------------------------------------------------------
