@@ -16,7 +16,7 @@ function filenameFrom(header: string | undefined, fallback: string): string {
 }
 
 /** Fetch a file and hand it to the browser as a download, without navigating away. */
-async function download(url: string, params: object, fallbackName: string): Promise<void> {
+export async function download(url: string, params: object, fallbackName: string): Promise<void> {
   const response = await api.get<Blob>(url, { params, responseType: 'blob' })
   const href = URL.createObjectURL(response.data)
   try {

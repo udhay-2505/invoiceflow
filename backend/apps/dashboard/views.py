@@ -1,6 +1,7 @@
 """Dashboard endpoints (auth required; scoped to the caller's workspace).
 
-GET /api/dashboard/summary/
+GET /api/dashboard/           Phase 17A KPIs + alerts (services/analytics.dashboard_kpis)
+GET /api/dashboard/summary/   (pre-17A totals; kept for API compatibility)
 GET /api/dashboard/chart/?view=weekly|monthly|yearly&period=0
 """
 
@@ -12,8 +13,14 @@ from rest_framework.views import APIView
 from apps.dashboard import services
 from apps.workspaces.mixins import WorkspaceScopeMixin
 from invoiceflow.utils.views import EnvelopeMixin
+from services import analytics
 
 MAX_PERIOD_OFFSET = 1000
+
+
+class KpiView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
+    def get(self, request: Request) -> Response:
+        return Response(analytics.dashboard_kpis(self.get_workspace()))
 
 
 class SummaryView(EnvelopeMixin, WorkspaceScopeMixin, APIView):

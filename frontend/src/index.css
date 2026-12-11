@@ -2955,3 +2955,323 @@ th.num .th-sort {
 .stat-change-down {
   color: #15803d;
 }
+
+/* ===== Reports & KPI dashboard (Phase 17A) ===== */
+:root {
+  /* Aging: one-hue ordinal ramp, current → 90+ (validated: dataviz validate_palette --ordinal). */
+  --aging-1: #84b9f3;
+  --aging-2: #519ced;
+  --aging-3: #257de0;
+  --aging-4: #1b64be;
+  --aging-5: #0e3d7e;
+  --aging-none: #a1a1aa; /* no due date: neutral, outside the ramp */
+  --chart-surface: #ffffff; /* gap between donut segments */
+  --alert-critical-bg: #fee2e2;
+  --alert-critical-fg: #b91c1c;
+  --alert-warning-bg: #fef3c7;
+  --alert-warning-fg: #92400e;
+  --alert-info-bg: #dbeafe;
+  --alert-info-fg: #1e40af;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* On dark, the strongest bucket is the brightest. */
+    --aging-1: #1757ac;
+    --aging-2: #2370cd;
+    --aging-3: #338ced;
+    --aging-4: #84b9f3;
+    --aging-5: #cce3fd;
+    --aging-none: #52525b;
+    --chart-surface: #191919;
+    --alert-critical-bg: rgb(185 28 28 / 0.22);
+    --alert-critical-fg: #fca5a5;
+    --alert-warning-bg: rgb(180 83 9 / 0.22);
+    --alert-warning-fg: #fcd34d;
+    --alert-info-bg: rgb(30 64 175 / 0.25);
+    --alert-info-fg: #93c5fd;
+  }
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 900px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stat-card-alert .stat-value,
+.stat-card-bad .stat-value {
+  color: var(--pill-overdue-fg);
+}
+
+.stat-card-good .stat-value {
+  color: var(--pill-paid-fg);
+}
+
+.stat-card-highlight {
+  border-color: #2563eb;
+  border-width: 2px;
+}
+
+.change-badge {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.change-up {
+  background: var(--pill-paid-bg);
+  color: var(--pill-paid-fg);
+}
+
+.change-down {
+  background: var(--pill-overdue-bg);
+  color: var(--pill-overdue-fg);
+}
+
+.change-flat {
+  background: var(--pill-unpaid-bg);
+  color: var(--pill-unpaid-fg);
+}
+
+.kpi-alerts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.kpi-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.kpi-alert-critical {
+  background: var(--alert-critical-bg);
+  color: var(--alert-critical-fg);
+}
+
+.kpi-alert-warning {
+  background: var(--alert-warning-bg);
+  color: var(--alert-warning-fg);
+}
+
+.kpi-alert-info {
+  background: var(--alert-info-bg);
+  color: var(--alert-info-fg);
+}
+
+.kpi-alert-severity {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  min-width: 4.5rem;
+}
+
+.kpi-alert-message {
+  flex: 1;
+}
+
+.kpi-alert-message a {
+  color: inherit;
+}
+
+.kpi-alert-dismiss {
+  color: inherit;
+  padding: 0 0.25rem;
+}
+
+/* Reports page */
+.report-export {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.report-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.report-custom-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.report-custom-dates label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.report-tabs {
+  overflow-x: auto;
+}
+
+.report-tabs button {
+  font: inherit;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+  padding: 0.5rem 0;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+
+.report-tabs button.active {
+  opacity: 1;
+  border-bottom-color: #2563eb;
+}
+
+.report-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.report-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1rem;
+}
+
+.report-subtitle {
+  font-size: 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.report-note {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--alert-warning-fg);
+  background: var(--alert-warning-bg);
+  font-size: 0.875rem;
+}
+
+.aging-layout {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) 1fr;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .aging-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.aging-donut {
+  position: relative;
+  height: 240px;
+}
+
+.aging-donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.aging-empty {
+  height: 240px;
+}
+
+.statement-party-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+}
+
+.statement-party-picker label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.statement-party-picker select {
+  font: inherit;
+  min-width: 16rem;
+  padding: 0.375rem 0.5rem;
+}
+
+.estimate-headline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem;
+  align-items: end;
+}
+
+.hero-figure {
+  font-size: 3rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.funnel {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: grid;
+  gap: 0.625rem;
+}
+
+.funnel li {
+  display: grid;
+  grid-template-columns: 11rem 1fr 3rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.funnel-track {
+  height: 0.875rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  overflow: hidden;
+}
+
+.funnel-bar {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--aging-3);
+}
+
+.funnel-value {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

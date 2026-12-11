@@ -5,6 +5,7 @@ import {
   getDeadlineAlerts,
   getRecentPayments,
 } from '../api/dashboard'
+import { getDashboardKpis } from '../api/reports'
 import type { ChartView } from '../types/api'
 import { INVOICES_KEY } from './useInvoices'
 
@@ -31,4 +32,9 @@ export function useDeadlineAlerts() {
 
 export function useRecentPayments() {
   return useQuery({ queryKey: [...DASHBOARD_KEY, 'recent-payments'], queryFn: () => getRecentPayments(5) })
+}
+
+/** Phase 17A KPI tiles and alerts (GET /api/dashboard/). */
+export function useDashboardKpis() {
+  return useQuery({ queryKey: [...DASHBOARD_KEY, 'kpis'], queryFn: getDashboardKpis })
 }

@@ -38,6 +38,7 @@ const ExpenseDetailPage = lazy(() => import('./pages/expenses/ExpenseDetailPage'
 const AcceptInvitePage = lazy(() => import('./pages/auth/AcceptInvitePage'))
 const RemindersPage = lazy(() => import('./pages/settings/RemindersPage'))
 const TaxRatesPage = lazy(() => import('./pages/settings/TaxRatesPage'))
+const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'))
 
 /** Health check on load (Phase 0); only visible when the API can't be reached. */
 function ApiStatusBanner() {
@@ -90,6 +91,7 @@ export default function App() {
             <Route path="/parties/:id" element={<PartyDetailPage />} />
             <Route path="/parties/:id/edit" element={<PartyFormPage key="edit" />} />
             <Route path="/items" element={<ItemsPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/settings" element={<CompanyProfilePage />} />
             <Route path="/settings/invoice-defaults" element={<InvoiceDefaultsPage />} />
             <Route path="/settings/tax-rates" element={<TaxRatesPage />} />

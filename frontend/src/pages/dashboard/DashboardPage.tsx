@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom'
 import { errorMessage } from '../../api/client'
 import { useMe } from '../../hooks/useAuth'
 import { useExpenseSummary } from '../../hooks/useExpenses'
-import { useDashboardSummary, useDeadlineAlerts, useRecentPayments } from '../../hooks/useDashboard'
+import { useDashboardKpis, useDashboardSummary, useDeadlineAlerts, useRecentPayments } from '../../hooks/useDashboard'
 import type { DeadlineAlert } from '../../types/api'
+import type { DashboardAlert, DashboardKpis } from '../../types/reports'
 import { formatDate } from '../../utils/dates'
-import { formatINRFromDecimal } from '../../utils/money'
+import { formatINR, formatINRFromDecimal } from '../../utils/money'
 import { DirectionBadge } from '../invoices/components'
 import { PAYMENT_METHOD_LABELS } from '../invoices/format'
 
@@ -33,6 +34,110 @@ function StatCard({ label, value, hint, tone }: { label: string; value: string; 
       <div className="stat-value">{value}</div>
       <div className="stat-hint">{hint}</div>
     </div>
+  )
+}
+
+function paise(value: number | undefined): string {
+  return value === undefined ? '—' : formatINR(value)
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/** Revenue % change vs last month: arrow + text, never colour alone. */
+function ChangeBadge({ percent }: { percent: number | null }) {
+  if (percent === null) return <span className="stat-hint">No revenue last month to compare</span>
+  if (percent === 0) return <span className="change-badge change-flat">Same as last month</span>
+  const up = percent > 0
+  return (
+    <span className={`change-badge ${up ? 'change-up' : 'change-down'}`}>
+      <span aria-hidden="true">{up ? '▲' : '▼'}</span> {Math.abs(percent).toFixed(1)}% {up ? 'up' : 'down'} vs last month
+    </span>
+  )
+}
+
+/** Phase 17A: six headline KPIs (3×2). */
+function KpiGrid({ k }: { k: DashboardKpis | undefined }) {
+  return (
+    <div className="kpi-grid">
+      <div className="stat-card">
+        <div className="stat-label">Revenue This Month</div>
+        <div className="stat-value">{paise(k?.revenue_this_month_paise)}</div>
+        {k ? <ChangeBadge percent={k.revenue_change_percent} /> : <div className="stat-hint">—</div>}
+        {k && k.revenue_change_percent !== null && (
+          <div className="stat-hint">Last month {formatINR(k.revenue_last_month_paise)}</div>
+        )}
+      </div>
+      <StatCard
+        label="Outstanding Receivables"
+        value={paise(k?.outstanding_receivables_paise)}
+        hint={k ? `${plural(k.outstanding_receivables_count, 'invoice')} to collect` : '—'}
+      />
+      <StatCard
+        label="Overdue"
+        value={paise(k?.overdue_paise)}
+        hint={
+          k
+            ? k.overdue_count
+              ? `${plural(k.overdue_count, 'invoice')} · avg ${k.overdue_avg_days.toFixed(0)} days overdue`
+              : 'Nothing overdue'
+            : '—'
+        }
+        tone={k?.overdue_count ? 'alert' : undefined}
+      />
+      <StatCard label="Collected This Week" value={paise(k?.collected_this_week_paise)} hint="Payments received since Monday" />
+      <StatCard label="Payables Due This Week" value={paise(k?.payables_due_this_week_paise)} hint="Supplier bills due Mon–Sun" />
+      <StatCard
+        label="Estimate Conversion (30 days)"
+        value={k ? `${k.estimate_conversion_rate_30d.toFixed(1)}%` : '—'}
+        hint={k ? `of ${plural(k.estimates_sent_30d, 'estimate')} sent` : '—'}
+      />
+    </div>
+  )
+}
+
+const SEVERITY_LABEL = { critical: 'Critical', warning: 'Warning', info: 'Info' } as const
+
+function alertKey(a: DashboardAlert) {
+  return `${a.type}:${a.entity_id ?? a.message}`
+}
+
+function alertLink(a: DashboardAlert): string | null {
+  if (a.entity_type === 'invoice' && a.entity_id) return `/invoices/${a.entity_id}`
+  if (a.entity_type === 'estimate' && a.entity_id) return `/estimates/${a.entity_id}`
+  if (a.type === 'invoice_overdue_30') return '/invoices?status=overdue'
+  if (a.type === 'revenue_drop') return '/reports?tab=pl'
+  return null
+}
+
+/** Alerts from the KPI endpoint. Dismissing hides an alert until the page is reloaded. */
+function AlertStrip({ alerts }: { alerts: DashboardAlert[] }) {
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
+  const visible = alerts.filter((a) => !dismissed.has(alertKey(a)))
+  if (visible.length === 0) return null
+  return (
+    <ul className="kpi-alerts" aria-label="Alerts">
+      {visible.map((a) => {
+        const link = alertLink(a)
+        return (
+          <li key={alertKey(a)} className={`kpi-alert kpi-alert-${a.severity}`}>
+            <span className="kpi-alert-severity">{SEVERITY_LABEL[a.severity]}</span>
+            <span className="kpi-alert-message">
+              {link ? <Link to={link}>{a.message}</Link> : a.message}
+            </span>
+            <button
+              type="button"
+              className="btn-link kpi-alert-dismiss"
+              aria-label={`Dismiss: ${a.message}`}
+              onClick={() => setDismissed((d) => new Set(d).add(alertKey(a)))}
+            >
+              ✕
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -183,7 +288,8 @@ function RecentPayments() {
 
 export default function DashboardPage() {
   const { data: user } = useMe()
-  const { data: s, isPending, isError, error } = useDashboardSummary()
+  const { data: s } = useDashboardSummary()
+  const { data: k, isPending, isError, error } = useDashboardKpis()
 
   return (
     <>
@@ -203,63 +309,10 @@ export default function DashboardPage() {
       {isError && <p className="form-error">{errorMessage(error)}</p>}
 
       <div className="dashboard-grid" aria-busy={isPending}>
-        <h2 className="stat-row-title">Receivables</h2>
-        <div className="stat-row">
-          <StatCard label="Total Invoiced" value={money(s?.receivables.total_invoiced)} hint="Incoming invoices" />
-          <StatCard label="Total Received" value={money(s?.receivables.total_received)} hint="Payments from customers" />
-          <StatCard label="Outstanding" value={money(s?.receivables.outstanding)} hint="Still to collect" />
-        </div>
-
-        <h2 className="stat-row-title">Payables</h2>
-        <div className="stat-row">
-          <StatCard label="Total Invoiced" value={money(s?.payables.total_invoiced)} hint="Outgoing invoices" />
-          <StatCard label="Total Paid Out" value={money(s?.payables.total_paid)} hint="Payments to suppliers" />
-          <StatCard label="Outstanding" value={money(s?.payables.outstanding)} hint="Still to pay" />
-        </div>
+        {k && <AlertStrip alerts={k.top_alerts} />}
+        <KpiGrid k={k} />
 
         <ExpensesRow />
-
-        <div className="split-row">
-          <section className="card" aria-labelledby="overdue-title">
-            <h2 id="overdue-title">Overdue</h2>
-            <dl className="mini-stats">
-              <div>
-                <dt>Receivable</dt>
-                <dd className={s?.overdue.incoming_count ? 'mini-alert' : undefined}>
-                  {money(s?.overdue.incoming_amount)}
-                </dd>
-                <dd className="muted small">
-                  {s ? `${s.overdue.incoming_count} invoice${s.overdue.incoming_count === 1 ? '' : 's'}` : '—'}
-                </dd>
-              </div>
-              <div>
-                <dt>Payable</dt>
-                <dd className={s?.overdue.outgoing_count ? 'mini-alert' : undefined}>
-                  {money(s?.overdue.outgoing_amount)}
-                </dd>
-                <dd className="muted small">
-                  {s ? `${s.overdue.outgoing_count} invoice${s.overdue.outgoing_count === 1 ? '' : 's'}` : '—'}
-                </dd>
-              </div>
-            </dl>
-          </section>
-          <section className="card" aria-labelledby="duesoon-title">
-            <h2 id="duesoon-title">Due Soon</h2>
-            <dl className="mini-stats">
-              <div>
-                <dt>Receivable</dt>
-                <dd>{s ? s.due_soon.incoming_count : '—'}</dd>
-                <dd className="muted small">invoices to collect</dd>
-              </div>
-              <div>
-                <dt>Payable</dt>
-                <dd>{s ? s.due_soon.outgoing_count : '—'}</dd>
-                <dd className="muted small">invoices to pay</dd>
-              </div>
-            </dl>
-            <p className="muted small">Within the workspace reminder window ({user?.workspace.reminder_window_days ?? 7} days).</p>
-          </section>
-        </div>
 
         <Suspense
           fallback={

@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "apps.expenses",
     "apps.dashboard",
     "apps.export",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [

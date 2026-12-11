@@ -132,6 +132,7 @@ export function AppLayout() {
           </NavLink>
           <NavLink to="/parties">Parties</NavLink>
           <NavLink to="/items">Items</NavLink>
+          <NavLink to="/reports">Reports</NavLink>
           <NavLink to="/settings" className={`nav-settings${inSettings ? ' active' : ''}`}>
             <span aria-hidden="true" className="nav-icon">
               ⚙

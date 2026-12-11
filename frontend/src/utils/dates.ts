@@ -14,3 +14,9 @@ export function formatDate(isoDate: string | null | undefined): string {
   if (!y || !m || !d) return isoDate
   return DISPLAY.format(new Date(Date.UTC(y, m - 1, d)))
 }
+
+/** Local calendar date as "YYYY-MM-DD" (no timezone shift). */
+export function isoDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
