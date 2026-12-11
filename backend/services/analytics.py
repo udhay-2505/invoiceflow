@@ -86,6 +86,66 @@ def shift_month(year: int, month: int, offset: int) -> tuple[int, int]:
     return index // 12, index % 12 + 1
 
 
+# --- dashboard periods ---------------------------------------------------------------------
+
+PERIODS = ("weekly", "monthly", "yearly", "fiscal_year")
+DEFAULT_PERIOD = "monthly"
+
+
+def normalize_period(period: str | None) -> str:
+    """One of PERIODS; anything else (including None) is the default, monthly."""
+    return period if period in PERIODS else DEFAULT_PERIOD
+
+
+def fiscal_year_label(start_year: int) -> str:
+    """fiscal_year_label(2026) -> "FY 2026–27"."""
+    return f"FY {start_year}–{(start_year + 1) % 100:02d}"
+
+
+def resolve_period(period: str | None, today: date | None = None) -> tuple[date, date]:
+    """(start, end) of the whole period containing `today`: the Monday–Sunday week, the
+    calendar month, the calendar year or the Indian fiscal year (Apr–Mar). An unknown
+    period is the current month."""
+    today = today or date.today()
+    period = normalize_period(period)
+    if period == "weekly":
+        start = today - timedelta(days=today.weekday())  # Monday
+        return start, start + timedelta(days=6)
+    if period == "yearly":
+        return date(today.year, 1, 1), date(today.year, 12, 31)
+    if period == "fiscal_year":
+        return current_fiscal_year(today)
+    return today.replace(day=1), _month_end(today)
+
+
+def previous_period(period: str | None, start: date) -> tuple[date, date]:
+    """The period of the same kind just before the one starting on `start`."""
+    period = normalize_period(period)
+    if period == "weekly":
+        return start - timedelta(days=7), start - timedelta(days=1)
+    if period == "yearly":
+        return date(start.year - 1, 1, 1), date(start.year - 1, 12, 31)
+    if period == "fiscal_year":
+        return fiscal_year_for(start.year - 1)
+    year, month = shift_month(start.year, start.month, -1)
+    first = date(year, month, 1)
+    return first, _month_end(first)
+
+
+def period_labels(period: str | None, start: date) -> tuple[str, str]:
+    """(period_label, comparison_label), e.g. ("Dec 2026", "vs Nov 2026"),
+    ("Week of 7 Dec", "vs prev week"), ("2026", "vs 2025"), ("FY 2026–27", "vs FY 2025–26")."""
+    period = normalize_period(period)
+    if period == "weekly":
+        return f"Week of {start.day} {start:%b}", "vs prev week"
+    if period == "yearly":
+        return str(start.year), f"vs {start.year - 1}"
+    if period == "fiscal_year":
+        return fiscal_year_label(start.year), f"vs {fiscal_year_label(start.year - 1)}"
+    prev_start, _ = previous_period(period, start)
+    return f"{start:%b %Y}", f"vs {prev_start:%b %Y}"
+
+
 def gst_quarter(as_of: date) -> tuple[date, date]:
     """GST quarter containing `as_of`: Apr–Jun, Jul–Sep, Oct–Dec or Jan–Mar."""
     first_month = ((as_of.month - 1) // 3) * 3 + 1  # calendar quarters line up with GST's
@@ -831,9 +891,19 @@ def new_customer_count(workspace_id, date_from: date, date_to: date) -> int:
     )
 
 
-def dashboard_kpis(workspace_id) -> dict:
+def dashboard_kpis(workspace_id, period: str | None = DEFAULT_PERIOD) -> dict:
+    """Dashboard KPIs. The `revenue_this_month_*`, `*_this_week_*` and `*_30d` keys are fixed
+    windows (the AI consultant's brief uses them). The `period_*` keys follow `period`
+    (weekly | monthly | yearly | fiscal_year; anything else is monthly): revenue invoiced,
+    payments collected, supplier bills due and estimate conversion in the whole period, with
+    revenue compared to the previous period of the same kind. Outstanding and overdue are
+    always as of today."""
     workspace = resolve_workspace(workspace_id)
     today = workspace_today(workspace)
+    period = normalize_period(period)
+    p_start, p_end = resolve_period(period, today)
+    prev_start, prev_end = previous_period(period, p_start)
+    period_label, comparison_label = period_labels(period, p_start)
     month_start = today.replace(day=1)
     year, month = shift_month(today.year, today.month, -1)
     last_start = date(year, month, 1)
@@ -850,26 +920,37 @@ def dashboard_kpis(workspace_id) -> dict:
             "total_paise", doc_date__gte=month_start, doc_date__lte=_month_end(today)
         ),
         last_month=sum_paise("total_paise", doc_date__gte=last_start, doc_date__lte=last_end),
+        period=sum_paise("total_paise", doc_date__gte=p_start, doc_date__lte=p_end),
+        previous=sum_paise("total_paise", doc_date__gte=prev_start, doc_date__lte=prev_end),
         outstanding=sum_paise("outstanding_paise"),
         outstanding_count=_count(outstanding_paise__gt=0),
         overdue=sum_paise("outstanding_paise", timing_status="overdue"),
         overdue_count=_count(timing_status="overdue"),
         overdue_avg=Avg(days_overdue, filter=Q(timing_status="overdue")),
     )
-    collected_week = report_payments(workspace).aggregate(
-        total=sum_paise(
+    collected = report_payments(workspace).aggregate(
+        week=sum_paise(
             "amount_paise",
             invoice__direction=SENT,
             payment_date__gte=week_start,
             payment_date__lte=today,
-        )
-    )["total"]
-    payables_week = annotate_status(report_invoices(workspace, RECEIVED), workspace).aggregate(
-        total=sum_paise("outstanding_paise", due_date__gte=week_start, due_date__lte=week_end)
-    )["total"]
+        ),
+        period=sum_paise(
+            "amount_paise",
+            invoice__direction=SENT,
+            payment_date__gte=p_start,
+            payment_date__lte=p_end,
+        ),
+    )
+    payables = annotate_status(report_invoices(workspace, RECEIVED), workspace).aggregate(
+        week=sum_paise("outstanding_paise", due_date__gte=week_start, due_date__lte=week_end),
+        period=sum_paise("outstanding_paise", due_date__gte=p_start, due_date__lte=p_end),
+    )
     conversion = estimate_conversion(workspace, today - timedelta(days=30), today)
+    period_conversion = estimate_conversion(workspace, p_start, min(p_end, today))
 
     this_month, last_month = int(rec["this_month"]), int(rec["last_month"])
+    period_revenue, previous_revenue = int(rec["period"]), int(rec["previous"])
     return {
         "as_of": today.isoformat(),
         "revenue_this_month_paise": this_month,
@@ -880,8 +961,20 @@ def dashboard_kpis(workspace_id) -> dict:
         "overdue_paise": int(rec["overdue"]),
         "overdue_count": rec["overdue_count"],
         "overdue_avg_days": _days(rec["overdue_avg"]) or 0.0,
-        "collected_this_week_paise": int(collected_week),
-        "payables_due_this_week_paise": int(payables_week),
+        "collected_this_week_paise": int(collected["week"]),
+        "payables_due_this_week_paise": int(payables["week"]),
         "estimate_conversion_rate_30d": conversion["conversion_rate_percent"],
         "estimates_sent_30d": conversion["total_sent"],
+        "period": period,
+        "period_from": p_start.isoformat(),
+        "period_to": p_end.isoformat(),
+        "period_label": period_label,
+        "comparison_label": comparison_label,
+        "period_revenue_paise": period_revenue,
+        "previous_period_revenue_paise": previous_revenue,
+        "period_revenue_change_percent": change_percent(period_revenue, previous_revenue),
+        "period_collected_paise": int(collected["period"]),
+        "period_payables_due_paise": int(payables["period"]),
+        "period_estimate_conversion_rate": period_conversion["conversion_rate_percent"],
+        "period_estimates_sent": period_conversion["total_sent"],
     }

@@ -4299,3 +4299,32 @@ th.num .th-sort {
     bottom: 1rem;
   }
 }
+
+/* --- Dashboard period selector -------------------------------------------------------- */
+.dashboard-period {
+  justify-self: start;
+  margin-bottom: -0.25rem;
+}
+
+.stat-skeleton {
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.stat-skeleton-value {
+  width: 60%;
+  height: 1.75rem;
+  margin: 0.35rem 0 0.5rem;
+}
+
+.stat-skeleton-hint {
+  width: 40%;
+  height: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-skeleton {
+    animation: none;
+  }
+}

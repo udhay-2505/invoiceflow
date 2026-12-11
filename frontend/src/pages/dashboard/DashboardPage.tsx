@@ -6,7 +6,7 @@ import { useExpenseSummary } from '../../hooks/useExpenses'
 import { useDashboardKpis, useDashboardSummary, useDeadlineAlerts, useRecentPayments } from '../../hooks/useDashboard'
 import type { DeadlineAlert } from '../../types/api'
 import { useDismissAlert } from '../../hooks/useAlerts'
-import type { BusinessAlert, DashboardKpis, GoalProgress } from '../../types/reports'
+import type { BusinessAlert, DashboardKpis, DashboardPeriod, GoalProgress } from '../../types/reports'
 import { formatDate } from '../../utils/dates'
 import { formatINR, formatINRFromDecimal } from '../../utils/money'
 import { DirectionBadge } from '../invoices/components'
@@ -40,61 +40,133 @@ function StatCard({ label, value, hint, tone }: { label: string; value: string; 
   )
 }
 
-function paise(value: number | undefined): string {
-  return value === undefined ? '—' : formatINR(value)
-}
-
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
-/** Revenue % change vs last month: arrow + text, never colour alone. */
-function ChangeBadge({ percent }: { percent: number | null }) {
-  if (percent === null) return <span className="stat-hint">No revenue last month to compare</span>
-  if (percent === 0) return <span className="change-badge change-flat">Same as last month</span>
+const PERIOD_OPTIONS: { value: DashboardPeriod; label: string }[] = [
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
+  { value: 'fiscal_year', label: 'Fiscal Year' },
+]
+const PERIOD_STORAGE_KEY = 'dashboard_period'
+
+function storedPeriod(): DashboardPeriod {
+  try {
+    const value = localStorage.getItem(PERIOD_STORAGE_KEY)
+    if (PERIOD_OPTIONS.some((o) => o.value === value)) return value as DashboardPeriod
+  } catch {
+    // storage unavailable: use the default
+  }
+  return 'monthly'
+}
+
+function storePeriod(period: DashboardPeriod) {
+  try {
+    localStorage.setItem(PERIOD_STORAGE_KEY, period)
+  } catch {
+    // storage unavailable: the choice lasts until the page is left
+  }
+}
+
+function PeriodSelector({ value, onChange }: { value: DashboardPeriod; onChange: (p: DashboardPeriod) => void }) {
+  return (
+    <div className="segmented dashboard-period" role="group" aria-label="Dashboard period">
+      {PERIOD_OPTIONS.map((o) => (
+        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Revenue % change vs the previous period: arrow + text, never colour alone. */
+function ChangeBadge({ percent, comparison }: { percent: number | null; comparison: string }) {
+  if (percent === null) return <span className="stat-hint">No revenue in the previous period to compare</span>
+  if (percent === 0) return <span className="change-badge change-flat">No change {comparison}</span>
   const up = percent > 0
   return (
     <span className={`change-badge ${up ? 'change-up' : 'change-down'}`}>
-      <span aria-hidden="true">{up ? '▲' : '▼'}</span> {Math.abs(percent).toFixed(1)}% {up ? 'up' : 'down'} vs last month
+      <span aria-hidden="true">{up ? '▲' : '▼'}</span> {Math.abs(percent).toFixed(1)}% {up ? 'up' : 'down'} {comparison}
     </span>
   )
 }
 
-/** Phase 17A: six headline KPIs (3×2). */
-function KpiGrid({ k }: { k: DashboardKpis | undefined }) {
+/** "vs Nov 2026" → "Nov 2026"; "vs prev week" → "Prev week". */
+function previousName(comparison: string): string {
+  const name = comparison.replace(/^vs /, '')
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+/** Placeholder lines while a period's KPIs load. */
+function TileSkeleton({ label }: { label: string }) {
+  return (
+    <div className="stat-card" aria-hidden="true">
+      <div className="stat-label">{label}</div>
+      <div className="stat-skeleton stat-skeleton-value" />
+      <div className="stat-skeleton stat-skeleton-hint" />
+    </div>
+  )
+}
+
+const TILE_LABELS = ['Revenue', 'Outstanding Receivables', 'Overdue', 'Collected', 'Payables Due', 'Estimate Conversion']
+
+/** Phase 17A: six headline KPIs (3×2). Revenue, Collected, Payables Due and Estimate
+ * Conversion follow the selected period; Outstanding and Overdue are always as of today. */
+function KpiGrid({ k, loading }: { k: DashboardKpis | undefined; loading: boolean }) {
+  if (loading || !k) {
+    return (
+      <div className="kpi-grid" role="status" aria-label="Loading figures">
+        {TILE_LABELS.map((label) => (
+          <TileSkeleton key={label} label={label} />
+        ))}
+      </div>
+    )
+  }
+  const comparison = k.comparison_label
   return (
     <div className="kpi-grid">
       <div className="stat-card">
-        <div className="stat-label">Revenue This Month</div>
-        <div className="stat-value">{paise(k?.revenue_this_month_paise)}</div>
-        {k ? <ChangeBadge percent={k.revenue_change_percent} /> : <div className="stat-hint">—</div>}
-        {k && k.revenue_change_percent !== null && (
-          <div className="stat-hint">Last month {formatINR(k.revenue_last_month_paise)}</div>
+        <div className="stat-label">Revenue · {k.period_label}</div>
+        <div className="stat-value">{formatINR(k.period_revenue_paise)}</div>
+        <ChangeBadge percent={k.period_revenue_change_percent} comparison={comparison} />
+        {k.period_revenue_change_percent !== null && (
+          <div className="stat-hint">
+            {previousName(comparison)}: {formatINR(k.previous_period_revenue_paise)}
+          </div>
         )}
       </div>
       <StatCard
         label="Outstanding Receivables"
-        value={paise(k?.outstanding_receivables_paise)}
-        hint={k ? `${plural(k.outstanding_receivables_count, 'invoice')} to collect` : '—'}
+        value={formatINR(k.outstanding_receivables_paise)}
+        hint={`${plural(k.outstanding_receivables_count, 'invoice')} to collect · as of today`}
       />
       <StatCard
         label="Overdue"
-        value={paise(k?.overdue_paise)}
+        value={formatINR(k.overdue_paise)}
         hint={
-          k
-            ? k.overdue_count
-              ? `${plural(k.overdue_count, 'invoice')} · avg ${k.overdue_avg_days.toFixed(0)} days overdue`
-              : 'Nothing overdue'
-            : '—'
+          k.overdue_count
+            ? `${plural(k.overdue_count, 'invoice')} · avg ${k.overdue_avg_days.toFixed(0)} days overdue`
+            : 'Nothing overdue'
         }
-        tone={k?.overdue_count ? 'alert' : undefined}
+        tone={k.overdue_count ? 'alert' : undefined}
       />
-      <StatCard label="Collected This Week" value={paise(k?.collected_this_week_paise)} hint="Payments received since Monday" />
-      <StatCard label="Payables Due This Week" value={paise(k?.payables_due_this_week_paise)} hint="Supplier bills due Mon–Sun" />
       <StatCard
-        label="Estimate Conversion (30 days)"
-        value={k ? `${k.estimate_conversion_rate_30d.toFixed(1)}%` : '—'}
-        hint={k ? `of ${plural(k.estimates_sent_30d, 'estimate')} sent` : '—'}
+        label={`Collected · ${k.period_label}`}
+        value={formatINR(k.period_collected_paise)}
+        hint="Payments received from customers"
+      />
+      <StatCard
+        label={`Payables Due · ${k.period_label}`}
+        value={formatINR(k.period_payables_due_paise)}
+        hint="Unpaid supplier bills falling due"
+      />
+      <StatCard
+        label={`Estimate Conversion · ${k.period_label}`}
+        value={`${k.period_estimate_conversion_rate.toFixed(1)}%`}
+        hint={`of ${plural(k.period_estimates_sent, 'estimate')} sent`}
       />
     </div>
   )
@@ -317,7 +389,12 @@ function RecentPayments() {
 export default function DashboardPage() {
   const { data: user } = useMe()
   const { data: s } = useDashboardSummary()
-  const { data: k, isPending, isError, error } = useDashboardKpis()
+  const [period, setPeriod] = useState<DashboardPeriod>(storedPeriod)
+  const { data: k, isPending, isError, error } = useDashboardKpis(period)
+  const choosePeriod = (next: DashboardPeriod) => {
+    setPeriod(next)
+    storePeriod(next)
+  }
 
   return (
     <>
@@ -337,7 +414,8 @@ export default function DashboardPage() {
       {isError && <p className="form-error">{errorMessage(error)}</p>}
 
       <div className="dashboard-grid" aria-busy={isPending}>
-        <KpiGrid k={k} />
+        <PeriodSelector value={period} onChange={choosePeriod} />
+        <KpiGrid k={k} loading={isPending} />
         {k && <GoalWidget goals={k.goals} />}
         {k && <AlertStrip alerts={k.alerts} />}
 

@@ -1,5 +1,5 @@
 import type { ApiSuccess } from '../types/api'
-import type { DashboardKpis, ReportSlug } from '../types/reports'
+import type { DashboardKpis, DashboardPeriod, ReportSlug } from '../types/reports'
 import { api } from './client'
 import { download } from './exports'
 
@@ -15,7 +15,7 @@ export function exportReport(slug: ReportSlug, format: 'csv' | 'pdf', params: Re
   return download(`/reports/${slug}/export/`, { ...params, format }, `${slug}.${format}`)
 }
 
-export async function getDashboardKpis(): Promise<DashboardKpis> {
-  const { data } = await api.get<ApiSuccess<DashboardKpis>>('/dashboard/')
+export async function getDashboardKpis(period: DashboardPeriod = 'monthly'): Promise<DashboardKpis> {
+  const { data } = await api.get<ApiSuccess<DashboardKpis>>('/dashboard/', { params: { period } })
   return data.data
 }

@@ -535,6 +535,130 @@ class TestDashboardKpis:
         assert mtd["change_percent"] == -90.0
 
 
+# --- dashboard periods ------------------------------------------------------------------
+
+
+class TestResolvePeriod:
+    def test_weekly_is_monday_to_sunday(self):
+        start, end = analytics.resolve_period("weekly", TODAY)  # Friday 11 Dec 2026
+        assert start == date(2026, 12, 7)
+        assert start.weekday() == 0
+        assert end == date(2026, 12, 13)
+        assert end.weekday() == 6
+
+    def test_fiscal_year_in_march_starts_previous_april(self):
+        assert analytics.resolve_period("fiscal_year", date(2027, 3, 31)) == (
+            date(2026, 4, 1),
+            date(2027, 3, 31),
+        )
+
+    def test_fiscal_year_in_april_starts_this_april(self):
+        assert analytics.resolve_period("fiscal_year", date(2027, 4, 1)) == (
+            date(2027, 4, 1),
+            date(2028, 3, 31),
+        )
+
+    @pytest.mark.parametrize(
+        ("today", "last_day"), [(date(2027, 2, 10), 28), (date(2028, 2, 10), 29)]
+    )
+    def test_monthly_february_last_day(self, today, last_day):
+        assert analytics.resolve_period("monthly", today) == (
+            today.replace(day=1),
+            date(today.year, 2, last_day),
+        )
+
+    @pytest.mark.parametrize("period", ["invalid", "", None, "MONTHLY"])
+    def test_invalid_is_current_month(self, period):
+        assert analytics.resolve_period(period, TODAY) == (date(2026, 12, 1), date(2026, 12, 31))
+
+    def test_yearly_is_calendar_year(self):
+        assert analytics.resolve_period("yearly", TODAY) == (date(2026, 1, 1), date(2026, 12, 31))
+
+    @pytest.mark.parametrize(
+        ("period", "start", "expected"),
+        [
+            ("weekly", date(2026, 12, 7), (date(2026, 11, 30), date(2026, 12, 6))),
+            ("monthly", date(2026, 3, 1), (date(2026, 2, 1), date(2026, 2, 28))),
+            ("monthly", date(2027, 1, 1), (date(2026, 12, 1), date(2026, 12, 31))),
+            ("yearly", date(2026, 1, 1), (date(2025, 1, 1), date(2025, 12, 31))),
+            ("fiscal_year", date(2026, 4, 1), (date(2025, 4, 1), date(2026, 3, 31))),
+        ],
+    )
+    def test_previous_period(self, period, start, expected):
+        assert analytics.previous_period(period, start) == expected
+
+    @pytest.mark.parametrize(
+        ("period", "labels"),
+        [
+            ("weekly", ("Week of 7 Dec", "vs prev week")),
+            ("monthly", ("Dec 2026", "vs Nov 2026")),
+            ("yearly", ("2026", "vs 2025")),
+            ("fiscal_year", ("FY 2026–27", "vs FY 2025–26")),
+        ],
+    )
+    def test_labels(self, period, labels):
+        start, _ = analytics.resolve_period(period, TODAY)
+        assert analytics.period_labels(period, start) == labels
+
+    def test_fiscal_year_label_century(self):
+        assert analytics.fiscal_year_label(2099) == "FY 2099–00"
+
+
+class TestDashboardPeriods:
+    @pytest.fixture
+    def data(self, ws, make_invoice, supplier, pay):
+        make_invoice(30_000, invoice_date=date(2026, 12, 8))  # this week
+        make_invoice(20_000, invoice_date=date(2026, 12, 1))  # this month, last week
+        make_invoice(40_000, invoice_date=date(2026, 11, 2))  # last month
+        early = make_invoice(10_000, invoice_date=date(2026, 5, 1))  # this FY and year
+        make_invoice(5_000, invoice_date=date(2026, 2, 1))  # last FY, this year
+        make_invoice(7_000, invoice_date=date(2025, 6, 1))  # last year and last FY
+        pay(early, 1_000, on=date(2026, 6, 1))
+        pay(early, 2_000, on=date(2026, 12, 9))
+        make_invoice(9_000, direction="outgoing", party=supplier, due_date=date(2026, 12, 20))
+
+    @pytest.mark.parametrize(
+        ("period", "revenue", "previous", "collected", "payables"),
+        [
+            ("weekly", 30_000, 20_000, 2_000, 0),
+            ("monthly", 50_000, 40_000, 2_000, 9_000),
+            ("yearly", 105_000, 7_000, 3_000, 9_000),
+            ("fiscal_year", 100_000, 12_000, 3_000, 9_000),
+        ],
+    )
+    def test_period_figures(self, ws, data, period, revenue, previous, collected, payables):
+        kpis = analytics.dashboard_kpis(ws.id, period)
+
+        assert kpis["period"] == period
+        assert kpis["period_revenue_paise"] == revenue
+        assert kpis["previous_period_revenue_paise"] == previous
+        assert kpis["period_collected_paise"] == collected
+        assert kpis["period_payables_due_paise"] == payables
+        # the fixed-window keys don't move with the period
+        assert kpis["revenue_this_month_paise"] == 50_000
+        assert kpis["collected_this_week_paise"] == 2_000
+
+    def test_monthly_matches_the_fixed_month_keys(self, ws, data):
+        kpis = analytics.dashboard_kpis(ws.id)
+        assert kpis["period_revenue_change_percent"] == kpis["revenue_change_percent"] == 25.0
+        assert (kpis["period_from"], kpis["period_to"]) == ("2026-12-01", "2026-12-31")
+
+    def test_api_period_param(self, auth_client, data):
+        data_ = auth_client.get("/api/dashboard/?period=fiscal_year").json()["data"]
+        assert data_["period_label"] == "FY 2026–27"
+        assert data_["comparison_label"] == "vs FY 2025–26"
+        assert data_["period_revenue_paise"] == 100_000
+
+    @pytest.mark.parametrize("query", ["?period=bogus", "?period=", ""])
+    def test_api_invalid_or_missing_period_is_monthly(self, auth_client, query):
+        response = auth_client.get(f"/api/dashboard/{query}")
+        assert response.status_code == 200
+        data_ = response.json()["data"]
+        assert data_["period"] == "monthly"
+        assert data_["period_label"] == "Dec 2026"
+        assert data_["comparison_label"] == "vs Nov 2026"
+
+
 # --- API ---------------------------------------------------------------------------------
 
 

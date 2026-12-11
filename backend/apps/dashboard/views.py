@@ -1,6 +1,8 @@
 """Dashboard endpoints (auth required; scoped to the caller's workspace).
 
-GET /api/dashboard/           Phase 17A KPIs + 17D alerts (top 3) and goal progress
+GET /api/dashboard/?period=weekly|monthly|yearly|fiscal_year
+                              Phase 17A KPIs + 17D alerts (top 3) and goal progress; the
+                              period_* KPIs follow `period` (unknown or missing: monthly)
 GET /api/dashboard/summary/   (pre-17A totals; kept for API compatibility)
 GET /api/dashboard/chart/?view=weekly|monthly|yearly&period=0
 """
@@ -33,7 +35,7 @@ class KpiView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
         alerts = alert_engine.active_alerts(workspace)[:DASHBOARD_ALERTS]
         return Response(
             {
-                **analytics.dashboard_kpis(workspace),
+                **analytics.dashboard_kpis(workspace, request.query_params.get("period")),
                 "alerts": BusinessAlertSerializer(alerts, many=True).data,
                 "goals": goals.compute_all_goals(workspace),
             }

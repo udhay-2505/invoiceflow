@@ -16,7 +16,7 @@ import type {
   ReportSlug,
   TrendMonth,
 } from '../../types/reports'
-import { formatDate, isoDate } from '../../utils/dates'
+import { currentFiscalYear, formatDate, isoDate, lastFiscalYear } from '../../utils/dates'
 import { formatINR } from '../../utils/money'
 import { EstimateStatusBadge } from '../estimates/components'
 import { AGING_COLORS, CASH_IN, CASH_OUT, COSTS, REVENUE, type MonthRow } from './chartTheme'
@@ -29,25 +29,42 @@ import { AgingDonut, MonthBars } from './ReportCharts'
 
 // --- periods (Indian fiscal year: 1 Apr – 31 Mar; GST quarters Apr–Jun, Jul–Sep, …) ---
 
-type Preset = 'this_year' | 'last_year' | 'this_quarter' | 'last_quarter' | 'this_month' | 'custom'
+type Preset =
+  | 'this_month'
+  | 'this_quarter'
+  | 'last_quarter'
+  | 'this_fy'
+  | 'last_fy'
+  | 'this_year'
+  | 'last_year'
+  | 'custom'
 
+/** "This/Last FY" are Indian fiscal years (Apr–Mar); "This/Last Year" are calendar years. */
 const PRESETS: { value: Preset; label: string }[] = [
-  { value: 'this_year', label: 'This Year' },
-  { value: 'last_year', label: 'Last Year' },
+  { value: 'this_month', label: 'This Month' },
   { value: 'this_quarter', label: 'This Quarter' },
   { value: 'last_quarter', label: 'Last Quarter' },
-  { value: 'this_month', label: 'This Month' },
+  { value: 'this_fy', label: 'This FY' },
+  { value: 'last_fy', label: 'Last FY' },
+  { value: 'this_year', label: 'This Year' },
+  { value: 'last_year', label: 'Last Year' },
   { value: 'custom', label: 'Custom' },
 ]
+
+const DEFAULT_PRESET: Exclude<Preset, 'custom'> = 'this_fy'
 
 interface Range {
   date_from: string
   date_to: string
 }
 
-function fiscalYear(today: Date, offset = 0): Range {
-  const startYear = (today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1) + offset
-  return { date_from: `${startYear}-04-01`, date_to: `${startYear + 1}-03-31` }
+function toRange({ from, to }: { from: Date; to: Date }): Range {
+  return { date_from: isoDate(from), date_to: isoDate(to) }
+}
+
+function calendarYear(today: Date, offset = 0): Range {
+  const year = today.getFullYear() + offset
+  return { date_from: `${year}-01-01`, date_to: `${year}-12-31` }
 }
 
 function quarter(today: Date, offset = 0): Range {
@@ -58,10 +75,14 @@ function quarter(today: Date, offset = 0): Range {
 
 function presetRange(preset: Exclude<Preset, 'custom'>, today = new Date()): Range {
   switch (preset) {
+    case 'this_fy':
+      return toRange(currentFiscalYear(today))
+    case 'last_fy':
+      return toRange(lastFiscalYear(today))
     case 'this_year':
-      return fiscalYear(today)
+      return calendarYear(today)
     case 'last_year':
-      return fiscalYear(today, -1)
+      return calendarYear(today, -1)
     case 'this_quarter':
       return quarter(today)
     case 'last_quarter':
@@ -564,8 +585,8 @@ function EstimatesTab({ range }: { range: Range }) {
 export default function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = (TABS.find((t) => t.value === searchParams.get('tab'))?.value ?? 'pl') as Tab
-  const [preset, setPreset] = useState<Preset>('this_year')
-  const [custom, setCustom] = useState<Range>(() => presetRange('this_year'))
+  const [preset, setPreset] = useState<Preset>(DEFAULT_PRESET)
+  const [custom, setCustom] = useState<Range>(() => presetRange(DEFAULT_PRESET))
   const [partyId, setPartyId] = useState(searchParams.get('party_id') ?? '')
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -573,6 +594,8 @@ export default function ReportsPage() {
   const customInvalid = preset === 'custom' && (!custom.date_from || !custom.date_to || custom.date_from > custom.date_to)
   const range: Range = preset === 'custom' ? custom : presetRange(preset)
   const current = TABS.find((t) => t.value === tab)!
+  const fyLabel =
+    preset === 'this_fy' ? currentFiscalYear().label : preset === 'last_fy' ? lastFiscalYear().label : null
 
   const exportParams = (): ReportParams => {
     if (tab === 'receivables' || tab === 'payables') return { as_of: asOf(range) }
@@ -599,7 +622,7 @@ export default function ReportsPage() {
           <h1>Reports</h1>
           <p className="muted small">
             {current.report
-              ? `${formatDate(range.date_from)} – ${formatDate(range.date_to)} · Indian fiscal year (Apr–Mar) · INR invoices only`
+              ? `${formatDate(range.date_from)} – ${formatDate(range.date_to)}${fyLabel ? ` · ${fyLabel}` : ''} · INR invoices only`
               : 'As of today · all time · INR invoices only'}
           </p>
         </div>

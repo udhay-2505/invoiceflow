@@ -7,6 +7,7 @@ import {
 } from '../api/dashboard'
 import { getDashboardKpis } from '../api/reports'
 import type { ChartView } from '../types/api'
+import type { DashboardPeriod } from '../types/reports'
 import { INVOICES_KEY } from './useInvoices'
 
 // Default staleTime (0) means the dashboard refetches each time it is opened, so it
@@ -34,7 +35,8 @@ export function useRecentPayments() {
   return useQuery({ queryKey: [...DASHBOARD_KEY, 'recent-payments'], queryFn: () => getRecentPayments(5) })
 }
 
-/** Phase 17A KPI tiles and alerts (GET /api/dashboard/). */
-export function useDashboardKpis() {
-  return useQuery({ queryKey: [...DASHBOARD_KEY, 'kpis'], queryFn: getDashboardKpis })
+/** Phase 17A KPI tiles and alerts (GET /api/dashboard/?period=…). One cache entry per
+ * period; switching to a period not loaded yet shows the loading state. */
+export function useDashboardKpis(period: DashboardPeriod) {
+  return useQuery({ queryKey: [...DASHBOARD_KEY, 'kpis', period], queryFn: () => getDashboardKpis(period) })
 }

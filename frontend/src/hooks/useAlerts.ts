@@ -26,16 +26,19 @@ export function useDismissAlert() {
     onMutate: async (id: string) => {
       await Promise.all([qc.cancelQueries({ queryKey: ALERTS_KEY }), qc.cancelQueries({ queryKey: KPIS_KEY })])
       const lists = qc.getQueriesData<BusinessAlert[]>({ queryKey: ALERTS_KEY })
-      const kpis = qc.getQueryData<DashboardKpis>(KPIS_KEY)
+      // One KPI entry per dashboard period: drop the alert from all of them.
+      const kpis = qc.getQueriesData<DashboardKpis>({ queryKey: KPIS_KEY })
       for (const [key, list] of lists) {
         if (list) qc.setQueryData(key, list.filter((a) => a.id !== id))
       }
-      if (kpis) qc.setQueryData(KPIS_KEY, { ...kpis, alerts: kpis.alerts.filter((a) => a.id !== id) })
+      for (const [key, k] of kpis) {
+        if (k) qc.setQueryData(key, { ...k, alerts: k.alerts.filter((a) => a.id !== id) })
+      }
       return { lists, kpis }
     },
     onError: (_error, _id, context) => {
       for (const [key, list] of context?.lists ?? []) qc.setQueryData(key, list)
-      if (context?.kpis) qc.setQueryData(KPIS_KEY, context.kpis)
+      for (const [key, k] of context?.kpis ?? []) qc.setQueryData(key, k)
     },
     onSettled: () => refresh(qc),
   })

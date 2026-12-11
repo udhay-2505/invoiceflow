@@ -214,6 +214,8 @@ export interface GoalInput {
   end_date: string
 }
 
+export type DashboardPeriod = 'weekly' | 'monthly' | 'yearly' | 'fiscal_year'
+
 export interface DashboardKpis {
   as_of: string
   revenue_this_month_paise: number
@@ -228,6 +230,21 @@ export interface DashboardKpis {
   payables_due_this_week_paise: number
   estimate_conversion_rate_30d: number
   estimates_sent_30d: number
+  /** The selected period (GET /api/dashboard/?period=…) and the figures that follow it. */
+  period: DashboardPeriod
+  period_from: string
+  period_to: string
+  /** e.g. "Dec 2026", "Week of 7 Dec", "2026", "FY 2026–27" */
+  period_label: string
+  /** e.g. "vs Nov 2026", "vs prev week", "vs 2025", "vs FY 2025–26" */
+  comparison_label: string
+  period_revenue_paise: number
+  previous_period_revenue_paise: number
+  period_revenue_change_percent: number | null
+  period_collected_paise: number
+  period_payables_due_paise: number
+  period_estimate_conversion_rate: number
+  period_estimates_sent: number
   /** Top 3 undismissed alerts, critical first. */
   alerts: BusinessAlert[]
   goals: GoalProgress[]
