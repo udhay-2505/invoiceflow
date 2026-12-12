@@ -1,0 +1,12 @@
+[phases.setup]
+nixPkgs = ["python312", "nodejs_20"]
+
+[phases.build]
+cmds = [
+  "cd frontend && npm install && npm run build && cp -r dist ../backend/frontend_dist",
+  "cd backend && pip install -r requirements/base.txt",
+  "cd backend && DJANGO_SETTINGS_MODULE=invoiceflow.settings.production python manage.py collectstatic --noinput"
+]
+
+[start]
+cmd = "cd backend && DJANGO_SETTINGS_MODULE=invoiceflow.settings.production python manage.py migrate --noinput && gunicorn invoiceflow.wsgi:application --bind 0.0.0.0:$PORT"
