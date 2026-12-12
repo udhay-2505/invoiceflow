@@ -208,17 +208,11 @@ backend/
   services/        storage and AI-extraction backends (swappable)
   utils/           money (paise), dates (workspace timezone), status engine
 frontend/src/      api clients, React Query hooks, pages, shared components
-docs/              PROJECT_SPEC, ARCHITECTURE, DATABASE_SCHEMA, DEVELOPMENT_PLAN,
-                   REMAINING_ISSUES (known issues and open decisions)
+legal/            privacy policy, terms, security page, in-app disclaimers
 ```
 
 Money is stored as integer paise and travels as decimal strings; payment and timing status
 are always derived (`backend/utils/status.py`), never stored.
-
-## Known issues
-
-See [`docs/REMAINING_ISSUES.md`](docs/REMAINING_ISSUES.md) for open bugs, gaps and design
-decisions worth revisiting.
 
 # Legal — InvoiceBook
 
