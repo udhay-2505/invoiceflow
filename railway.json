@@ -1,4 +1,7 @@
 {
+  "build": {
+    "builder": "NIXPACKS"
+  },
   "deploy": {
     "healthcheckPath": "/api/health/",
     "restartPolicyType": "ON_FAILURE"
