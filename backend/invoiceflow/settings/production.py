@@ -20,6 +20,9 @@ X_FRAME_OPTIONS = "DENY"
 INSTALLED_APPS = [*INSTALLED_APPS, "django.contrib.staticfiles"]
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# The React build (copied here by the Railway build command) is served from the site root.
+WHITENOISE_ROOT = BASE_DIR / "frontend_dist"
+WHITENOISE_INDEX_FILE = True
 _security = MIDDLEWARE.index("django.middleware.security.SecurityMiddleware")
 MIDDLEWARE = [
     *MIDDLEWARE[: _security + 1],
