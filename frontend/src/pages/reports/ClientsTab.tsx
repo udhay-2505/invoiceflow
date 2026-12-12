@@ -102,7 +102,7 @@ export function ClientsTab() {
                 <td className="num">{i + 1}</td>
                 <td>
                   <PartyLink id={c.party_id} name={c.party_name} />
-                  {c.fast_payer && <span className="fast-payer">⚡ Fast payer</span>}
+                  {c.fast_payer && <span className="fast-payer">Fast payer</span>}
                 </td>
                 <td className="num">{days(c.avg_days_to_pay)}</td>
                 <td className="num">{c.paid_invoice_count}</td>

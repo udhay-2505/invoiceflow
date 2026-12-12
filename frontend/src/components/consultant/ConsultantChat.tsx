@@ -11,6 +11,7 @@ import {
 import type { ConsultantMessage } from '../../types/consultant'
 import { formatDate, isoDate } from '../../utils/dates'
 import { PageSkeleton } from '../ui/Skeleton'
+import { Sparkles, X } from 'lucide-react'
 
 const MAX_LENGTH = 2000
 const COUNTER_FROM = 1800
@@ -68,7 +69,7 @@ function Message({ message }: { message: ConsultantMessage }) {
   return (
     <li className="chat-row chat-row-assistant">
       <span className="chat-avatar" aria-hidden="true">
-        ✦
+        <Sparkles size={14} />
       </span>
       <div>
         <div className="chat-bubble chat-bubble-assistant" title={when}>
@@ -188,7 +189,7 @@ export function ConsultantChat({ variant, onClose }: { variant: 'panel' | 'page'
           </button>
           {onClose && (
             <button type="button" className="icon-button" onClick={onClose} aria-label="Close consultant" title="Close (Esc)">
-              ✕
+              <X size={16} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -204,7 +205,7 @@ export function ConsultantChat({ variant, onClose }: { variant: 'panel' | 'page'
             {empty && (
               <div className="consultant-empty">
                 <span className="consultant-empty-icon" aria-hidden="true">
-                  ✦
+                  <Sparkles size={18} />
                 </span>
                 <h3>
                   {workspaceName}
@@ -243,7 +244,7 @@ export function ConsultantChat({ variant, onClose }: { variant: 'panel' | 'page'
             {busy && (
               <div className="chat-row chat-row-assistant" role="status" aria-label="Thinking">
                 <span className="chat-avatar" aria-hidden="true">
-                  ✦
+                  <Sparkles size={14} />
                 </span>
                 <div className="chat-bubble chat-bubble-assistant chat-typing" aria-hidden="true">
                   <span />

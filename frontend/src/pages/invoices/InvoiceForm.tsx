@@ -20,6 +20,7 @@ import type {
 } from '../../types/api'
 import { maxLength, validateAmount, validateIsoDate } from '../../utils/validators'
 import { DIRECTION_LABELS } from './format'
+import { AlertTriangle } from 'lucide-react'
 
 /** Party picker search results per query (the API allows up to 100). */
 const PICKER_LIMIT = 50
@@ -284,7 +285,7 @@ export function InvoiceForm({
       <>
         {notes.map((n) => (
           <small key={n.code} className="field-warning">
-            ⚠ {n.message}
+            <AlertTriangle size={12} aria-hidden="true" /> {n.message}
           </small>
         ))}
       </>

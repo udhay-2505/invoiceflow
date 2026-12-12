@@ -7,6 +7,7 @@ import { useMe } from '../../hooks/useAuth'
 import type { AlertSeverity, BusinessAlert } from '../../types/reports'
 import { alertLink, SEVERITY, timeAgo } from './goalLabels'
 import { PageSkeleton } from '../../components/ui/Skeleton'
+import { X } from 'lucide-react'
 
 const FILTERS: { value: AlertSeverity | undefined; label: string }[] = [
   { value: undefined, label: 'All' },
@@ -39,7 +40,7 @@ function AlertCard({ alert, now }: { alert: BusinessAlert; now: number }) {
         disabled={dismiss.isPending}
         onClick={() => dismiss.mutate(alert.id)}
       >
-        ✕
+        <X size={14} aria-hidden="true" />
       </button>
     </li>
   )
@@ -101,7 +102,7 @@ export function AlertsTab() {
         <p className="form-error">{errorMessage(query.error)}</p>
       ) : alerts.length === 0 ? (
         <p className="empty-state">
-          {severity ? `No active ${severity} alerts.` : 'No active alerts. Your business looks healthy! 🎉'}
+          {severity ? `No active ${severity} alerts.` : 'No active alerts. Your business looks healthy.'}
         </p>
       ) : (
         <ul className="alert-cards">

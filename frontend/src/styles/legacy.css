@@ -353,3 +353,21 @@
   border-radius: var(--radius-card);
   box-shadow: none;
 }
+
+/* Floating surfaces share the Phase 18 popover shadow; nothing else casts one */
+.row-menu-popover,
+.party-filter-list,
+.chart-tooltip {
+  box-shadow: var(--shadow-popover);
+}
+
+.consultant-drawer {
+  box-shadow: var(--shadow-modal);
+}
+
+.field-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--badge-partial-text);
+}

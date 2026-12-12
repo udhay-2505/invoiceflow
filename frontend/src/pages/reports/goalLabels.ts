@@ -26,7 +26,7 @@ export const PERIOD_LABELS: Record<GoalPeriod, string> = {
 }
 
 export const GOAL_STATUS: Record<GoalStatus, { label: string; tone: 'good' | 'warn' | 'bad' | 'muted' }> = {
-  achieved: { label: 'Achieved ✓', tone: 'good' },
+  achieved: { label: 'Achieved', tone: 'good' },
   on_track: { label: 'On track', tone: 'warn' },
   behind: { label: 'Behind', tone: 'bad' },
   missed: { label: 'Missed', tone: 'bad' },

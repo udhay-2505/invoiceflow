@@ -224,7 +224,7 @@ function SummaryTiles({ forecast, scenario }: { forecast: CashForecast; scenario
         <div className="stat-label">Minimum balance</div>
         <div className="stat-value">{formatINR(s.minimum_balance_paise)}</div>
         <div className="stat-hint">
-          {s.cash_positive_throughout ? 'Stays at or above zero' : '⚠ Goes below zero'}
+          {s.cash_positive_throughout ? 'Stays at or above zero' : 'Goes below zero'}
           {sc && ` · scenario ${formatINR(sc.minimum_balance_paise)}`}
         </div>
       </div>

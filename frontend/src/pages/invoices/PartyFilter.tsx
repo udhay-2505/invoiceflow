@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useParties, useParty } from '../../hooks/useParties'
+import { X } from 'lucide-react'
 
 /**
  * Searchable party filter for the invoice list. Type to search the workspace's parties,
@@ -37,7 +38,7 @@ export function PartyFilter({ value, onChange }: { value: string; onChange: (id:
       <span className="filter-chip" title="Filtered by party">
         Party: <strong>{selected?.display_name ?? '…'}</strong>
         <button type="button" aria-label="Clear party filter" onClick={() => onChange('')}>
-          ✕
+          <X size={12} aria-hidden="true" />
         </button>
       </span>
     )
