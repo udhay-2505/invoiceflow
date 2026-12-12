@@ -473,3 +473,20 @@ input[type='radio'] {
     transform: rotate(360deg);
   }
 }
+
+/* Legacy chart variables (index.css) mapped onto the Phase 18 chart palette. */
+:root {
+  --chart-in: var(--chart-primary);
+  --chart-out: var(--chart-secondary);
+  --chart-text: var(--chart-axis);
+  --chart-cursor: rgba(15, 76, 129, 0.06);
+  --chart-grid: #f4f5f7;
+}
+
+/* Numeric columns right-align (after the table rules so they win). */
+.table th.num,
+.table td.num,
+.ui-table th.num,
+.ui-table td.num {
+  text-align: right;
+}

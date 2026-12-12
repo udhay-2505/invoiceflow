@@ -1,6 +1,6 @@
 :root {
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: light dark;
+  color-scheme: light;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -1175,24 +1175,6 @@ th.num .th-sort {
   --pill-overdue-fg: #b91c1c;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --il-muted: #a1a1aa; /* zinc-400 */
-    --il-border: #3f3f46; /* zinc-700 */
-    --il-chip-border: #3f3f46; /* zinc-700 */
-    --il-row-hover: rgb(39 39 42 / 0.5); /* zinc-800/50 */
-    --il-popover-bg: #18181b; /* zinc-900 */
-    --il-popover-border: #3f3f46; /* zinc-700 */
-    --pill-paid-bg: #14532d; /* green-900 */
-    --pill-paid-fg: #4ade80; /* green-400 */
-    --pill-partial-bg: #713f12; /* yellow-900 */
-    --pill-partial-fg: #facc15; /* yellow-400 */
-    --pill-unpaid-bg: #27272a; /* zinc-800 */
-    --pill-unpaid-fg: #a1a1aa; /* zinc-400 */
-    --pill-overdue-bg: #7f1d1d; /* red-900 */
-    --pill-overdue-fg: #f87171; /* red-400 */
-  }
-}
 
 /* Filters: row 1 chips, row 2 controls, tight gap between them */
 .list-filters {
@@ -1412,15 +1394,6 @@ th.num .th-sort {
   --stat-surface: color-mix(in srgb, currentColor 3%, transparent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --chart-in: #00a888;
-    --chart-out: #e76624;
-    --chart-grid: #2e2e33;
-    --chart-text: #a1a1aa;
-    --chart-cursor: rgb(161 161 170 / 0.1);
-  }
-}
 
 .sr-only {
   position: absolute;
@@ -2974,24 +2947,6 @@ th.num .th-sort {
   --alert-info-fg: #1e40af;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* On dark, the strongest bucket is the brightest. */
-    --aging-1: #1757ac;
-    --aging-2: #2370cd;
-    --aging-3: #338ced;
-    --aging-4: #84b9f3;
-    --aging-5: #cce3fd;
-    --aging-none: #52525b;
-    --chart-surface: #191919;
-    --alert-critical-bg: rgb(185 28 28 / 0.22);
-    --alert-critical-fg: #fca5a5;
-    --alert-warning-bg: rgb(180 83 9 / 0.22);
-    --alert-warning-fg: #fcd34d;
-    --alert-info-bg: rgb(30 64 175 / 0.25);
-    --alert-info-fg: #93c5fd;
-  }
-}
 
 .kpi-grid {
   display: grid;
@@ -3283,13 +3238,6 @@ th.num .th-sort {
   --forecast-scenario: #7c3aed; /* what-if overlay (dashed) */
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --forecast-pos: #4ade80;
-    --forecast-neg: #f87171;
-    --forecast-scenario: #a78bfa;
-  }
-}
 
 .swatch-forecast {
   background: var(--forecast-pos);
@@ -3424,15 +3372,6 @@ th.num .th-sort {
   --health-d: #dc2626; /* < 40 red */
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --chart-text-strong: #e4e4e7;
-    --health-a: #4ade80;
-    --health-b: #60a5fa;
-    --health-c: #fbbf24;
-    --health-d: #f87171;
-  }
-}
 
 .health-summary {
   display: grid;
@@ -3639,11 +3578,6 @@ th.num .th-sort {
   color: #c2410c;
 }
 
-@media (prefers-color-scheme: dark) {
-  .risk-flag-concentrated {
-    color: #fb923c;
-  }
-}
 
 .fast-payer {
   margin-left: 0.5rem;
@@ -3901,14 +3835,6 @@ th.num .th-sort {
   --consultant-primary: #2563eb;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --consultant-surface: #18181b; /* zinc-900 */
-    --consultant-assistant-bg: #27272a; /* zinc-800 */
-    --consultant-border: #3f3f46; /* zinc-700 */
-    --consultant-primary: #3b82f6;
-  }
-}
 
 .icon-button {
   font: inherit;
