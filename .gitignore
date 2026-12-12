@@ -41,3 +41,6 @@ frontend/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Private project docs (spec, plan, reference): kept locally, never pushed
+docs/
