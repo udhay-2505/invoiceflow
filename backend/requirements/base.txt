@@ -10,3 +10,4 @@ reportlab>=4.0
 Pillow>=10.0  # logo validation and resizing (also a ReportLab dependency)
 razorpay>=1.4  # online payments (Phase 14)
 gunicorn>=21.0
+whitenoise>=6.0
