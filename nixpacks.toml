@@ -1,12 +1,17 @@
 [phases.setup]
 nixPkgs = ["python312", "nodejs_20", "file"]
 
-[phases.build]
+[phases.install]
 cmds = [
-  "cd frontend && npm install && npm run build && cp -r dist ../backend/frontend_dist",
+  "cd frontend && npm install",
   "python3 -m venv /opt/venv",
   "/opt/venv/bin/pip install --upgrade pip",
-  "/opt/venv/bin/pip install -r backend/requirements/base.txt",
+  "/opt/venv/bin/pip install -r backend/requirements/base.txt"
+]
+
+[phases.build]
+cmds = [
+  "cd frontend && npm run build && cp -r dist ../backend/frontend_dist",
   "cd backend && DJANGO_SETTINGS_MODULE=invoiceflow.settings.production /opt/venv/bin/python manage.py collectstatic --noinput"
 ]
 
