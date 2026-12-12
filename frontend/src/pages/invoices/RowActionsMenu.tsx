@@ -1,3 +1,4 @@
+import { MoreHorizontal } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Invoice } from '../../types/api'
@@ -86,7 +87,7 @@ export function RowActionsMenu({
           onToggle()
         }}
       >
-        <span aria-hidden="true">⋯</span>
+        <MoreHorizontal size={16} aria-hidden="true" />
       </button>
 
       {open &&
@@ -108,7 +109,7 @@ export function RowActionsMenu({
             onClick={(event) => event.stopPropagation()}
           >
             <button type="button" role="menuitem" className="menu-item" onClick={() => onAction('view')}>
-              View Invoice
+              View invoice
             </button>
             {confirmed &&
               (invoice.is_archived ? (

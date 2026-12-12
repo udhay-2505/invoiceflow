@@ -5,40 +5,31 @@ import type {
   PaymentStatus,
   TimingStatus,
 } from '../../types/api'
+import { DirectionTag, PaymentBadge, TimingLabel } from '../../components/ui/Badge'
 import {
-  DIRECTION_LABELS,
   DISPLAY_BADGE_LABELS,
   PAYMENT_STATUS_LABELS,
   TIMING_STATUS_LABELS,
 } from './format'
 
 export function DirectionBadge({ direction }: { direction: InvoiceDirection }) {
-  return (
-    <span
-      className={`badge badge-direction-${direction}`}
-      title={DIRECTION_LABELS[direction]}
-    >
-      {direction === 'incoming' ? 'IN' : 'OUT'}
-    </span>
-  )
+  return <DirectionTag direction={direction} />
 }
 
 export function PaymentStatusBadge({ status }: { status: PaymentStatus | null }) {
-  if (!status) return <span className="muted">—</span>
-  return <span className={`badge status-${status}`}>{PAYMENT_STATUS_LABELS[status]}</span>
+  return <PaymentBadge status={status} label={status ? PAYMENT_STATUS_LABELS[status] : undefined} />
 }
 
 /** The single most important status (paid > overdue > partially paid > unpaid), as the
  *  server's status engine ranks it; compact, soft colours for dense lists. */
 export function DisplayStatusBadge({ badge }: { badge: Invoice['display_badge'] }) {
-  if (!badge) return <span className="muted">—</span>
-  return <span className={`status-pill status-pill-${badge}`}>{DISPLAY_BADGE_LABELS[badge]}</span>
+  return <PaymentBadge status={badge} label={badge ? DISPLAY_BADGE_LABELS[badge] : undefined} />
 }
 
 export function TimingStatusBadge({ status }: { status: TimingStatus | null }) {
   // Paid invoices have no timing status (a paid invoice is never overdue).
   if (!status) return <span className="muted">—</span>
-  return <span className={`badge status-${status}`}>{TIMING_STATUS_LABELS[status]}</span>
+  return <TimingLabel status={status}>{TIMING_STATUS_LABELS[status]}</TimingLabel>
 }
 
 function formatSize(bytes: number): string {

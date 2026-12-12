@@ -1,0 +1,453 @@
+/* Phase 18 invoices: list toolbar, filter panel, table, pagination, detail layout. */
+
+/* ---------- List toolbar: status pills left, search + filter right ---------- */
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.filter-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  padding: 5px 11px;
+  border: 0.5px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.filter-pill:hover {
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
+}
+
+.filter-pill[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: #ffffff;
+}
+
+.list-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+}
+
+.search-box svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+}
+
+.search-box input[type="search"] {
+  width: 260px;
+  min-height: 32px;
+  height: 32px;
+  padding-left: 30px;
+  font-size: 13px;
+}
+
+.filter-menu {
+  position: relative;
+}
+
+.filter-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-badge);
+  background: var(--color-accent);
+  color: #ffffff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.filter-menu .filter-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 320px;
+  padding: var(--space-4);
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-field select,
+.filter-field .party-filter input {
+  width: 100%;
+}
+
+.filter-panel .date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-panel .date-range input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.segmented-flat {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-button);
+  background: var(--color-bg-muted);
+}
+
+.segmented-flat button {
+  flex: 1;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--text-label);
+  cursor: pointer;
+}
+
+.segmented-flat button[aria-pressed='true'] {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 0 0 0.5px var(--color-border);
+}
+
+.filter-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.filter-clear {
+  align-self: flex-start;
+  font-size: var(--text-label);
+}
+
+.active-filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: var(--space-3);
+}
+
+.filter-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 0.5px solid #c9dbef;
+  border-radius: var(--radius-badge);
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
+  font-family: inherit;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+/* ---------- Table ---------- */
+.list-card {
+  overflow: hidden;
+}
+
+.table-scroll.is-refreshing {
+  opacity: 0.6;
+}
+
+.invoice-table th .th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.invoice-table th .th-sort:hover {
+  color: var(--color-text-primary);
+}
+
+.invoice-table th.num .th-sort {
+  flex-direction: row;
+}
+
+.invoice-table .sort-arrow {
+  font-size: 8px;
+}
+
+.invoice-table .sort-arrow-idle {
+  opacity: 0;
+}
+
+.invoice-table th:hover .sort-arrow-idle {
+  opacity: 0.5;
+}
+
+.invoice-table td {
+  white-space: nowrap;
+}
+
+tr.is-clickable {
+  cursor: pointer;
+}
+
+tr.row-archived td {
+  color: var(--color-text-secondary);
+}
+
+.dup-badge {
+  margin-left: 6px;
+}
+
+.invoice-table td.num .pay-progress {
+  margin: 5px 0 0 auto;
+}
+
+/* Actions: "···" only on row hover / focus / while its menu is open */
+.invoice-table td.row-actions {
+  width: 44px;
+  padding: 0 8px;
+  text-align: right;
+}
+
+.row-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  opacity: 0;
+}
+
+tr:hover .row-menu-trigger,
+.row-menu-trigger:focus-visible,
+.row-menu-trigger.is-open {
+  opacity: 1;
+}
+
+.row-menu-trigger:hover,
+.row-menu-trigger.is-open {
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
+}
+
+@media (hover: none) {
+  .row-menu-trigger {
+    opacity: 1;
+  }
+}
+
+/* ---------- Pagination ---------- */
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px var(--space-4);
+  border-top: var(--border-hairline);
+}
+
+.pagination-range {
+  font-size: var(--text-label);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .list-toolbar-right {
+    width: 100%;
+  }
+
+  .search-box {
+    flex: 1;
+  }
+
+  .search-box input {
+    width: 100%;
+  }
+
+  .invoice-table .hide-sm {
+    display: none;
+  }
+}
+
+/* ---------- Invoice detail: 65 / 35 ---------- */
+.topbar-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-title-row .ui-btn-icon {
+  margin-left: -6px;
+}
+
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+  gap: var(--gap-cards);
+  align-items: start;
+}
+
+.detail-main,
+.detail-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-cards);
+  min-width: 0;
+}
+
+.detail-main > .card,
+.detail-side > .card {
+  margin: 0;
+}
+
+.detail-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px var(--space-6);
+  margin: 0;
+  padding: var(--space-4);
+}
+
+.detail-facts .dl-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+}
+
+.detail-facts .dl-row dt {
+  font-size: var(--text-label);
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+.detail-facts .dl-row dd {
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.detail-actions > *,
+.detail-actions .actions > * {
+  width: 100%;
+}
+
+.detail-actions .actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.totals {
+  margin: 0;
+  padding: 8px var(--space-4);
+}
+
+.totals-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.totals-row dt {
+  color: var(--color-text-secondary);
+}
+
+.totals-row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.totals-row.is-strong {
+  border-top: var(--border-hairline);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.totals-row.is-strong dt,
+.totals-row.is-strong dd {
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+}
+
+.totals-progress {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.totals-progress .pay-progress {
+  width: 100%;
+}
+
+.detail-notes {
+  margin: 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 1024px) {
+  .detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

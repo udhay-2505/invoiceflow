@@ -29,7 +29,7 @@ export const DIRECTION_LABELS: Record<InvoiceDirection, string> = {
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: 'Cash',
   upi: 'UPI',
-  bank_transfer: 'Bank Transfer',
+  bank_transfer: 'Bank transfer',
   card: 'Card',
   cheque: 'Cheque',
   other: 'Other',
@@ -67,7 +67,7 @@ export function hasPayments(invoice: Pick<Invoice, 'amount_paid'>): boolean {
 export const DISPLAY_BADGE_LABELS: Record<NonNullable<Invoice['display_badge']>, string> = {
   paid: 'Paid',
   overdue: 'Overdue',
-  partially_paid: 'Partially Paid',
+  partially_paid: 'Partially paid',
   unpaid: 'Unpaid',
 }
 

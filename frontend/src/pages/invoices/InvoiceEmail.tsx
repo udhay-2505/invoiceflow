@@ -39,7 +39,7 @@ export function EmailHistory({ invoice }: { invoice: Invoice }) {
   const { data: entries, isPending, isError, error } = useInvoiceEmailLog(invoice.id)
   return (
     <section className="card card-wide" aria-labelledby="email-history-heading">
-      <h2 id="email-history-heading">Email History</h2>
+      <h2 id="email-history-heading">Email history</h2>
       {isPending ? (
         <p className="muted">Loading…</p>
       ) : isError ? (

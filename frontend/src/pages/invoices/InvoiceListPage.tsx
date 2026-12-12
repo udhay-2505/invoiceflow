@@ -1,13 +1,20 @@
-import { useCallback, useEffect, useState } from 'react'
+import { ChevronDown, Download, FileText, Plus, Search, SlidersHorizontal, Upload, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { exportInvoicesCsv } from '../../api/exports'
 import type { InvoiceListParams } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
-import { Toast } from '../../components/shared/Toast'
+import { Topbar } from '../../components/layout/Topbar'
+import { Badge } from '../../components/ui/Badge'
+import { Button, ButtonLink } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { SkeletonRows } from '../../components/ui/Skeleton'
+import { Toast } from '../../components/ui/Toast'
 import { useMe } from '../../hooks/useAuth'
 import { useInvoices, useSetInvoiceArchived } from '../../hooks/useInvoices'
 import type { Invoice, InvoiceDirection } from '../../types/api'
-import { formatDate } from '../../utils/dates'
+import { formatDate } from '../../utils/format'
+import '../../styles/pages/invoices.css'
 import { DirectionBadge, DisplayStatusBadge, PaymentProgress } from './components'
 import { formatAmount, timingHint, todayInTimezone } from './format'
 import { InvoiceActionDialogs, type InvoiceDialog } from './InvoiceActionDialogs'
@@ -35,10 +42,10 @@ const DIRECTION_TABS: { value: '' | InvoiceDirection; label: string }[] = [
 const STATUS_CHIPS: { key: string; label: string; filter: Partial<InvoiceListParams> }[] = [
   { key: '', label: 'All', filter: {} },
   { key: 'unpaid', label: 'Unpaid', filter: { payment_status: 'unpaid' } },
-  { key: 'partially_paid', label: 'Partially Paid', filter: { payment_status: 'partially_paid' } },
+  { key: 'partially_paid', label: 'Partially paid', filter: { payment_status: 'partially_paid' } },
   { key: 'paid', label: 'Paid', filter: { payment_status: 'paid' } },
   { key: 'overdue', label: 'Overdue', filter: { timing_status: 'overdue' } },
-  { key: 'due_soon', label: 'Due Soon', filter: { timing_status: 'due_soon' } },
+  { key: 'due_soon', label: 'Due soon', filter: { timing_status: 'due_soon' } },
 ]
 
 const SORT_OPTIONS = [
@@ -61,6 +68,50 @@ const FIRST_DIRECTION: Record<SortColumn, 'asc' | 'desc'> = {
   total_paise: 'desc',
   invoice_number: 'asc',
   party__display_name: 'asc',
+}
+
+/** "Filter ▾" button and its panel: party, date range, direction, sort, archived. */
+function FilterMenu({ activeCount, children }: { activeCount: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onMouseDown = (event: MouseEvent) => {
+      const target = event.target as Element | null
+      if (wrapRef.current?.contains(target)) return
+      // The party picker's list renders inside the panel; date pickers are native.
+      setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+  return (
+    <div className="filter-menu" ref={wrapRef}>
+      <Button
+        icon={<SlidersHorizontal size={14} aria-hidden="true" />}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((o) => !o)}
+        className={activeCount ? 'has-filters' : undefined}
+      >
+        Filter
+        {activeCount > 0 && <span className="filter-count">{activeCount}</span>}
+        <ChevronDown size={14} aria-hidden="true" />
+      </Button>
+      {open && (
+        <div className="ui-popover filter-panel" role="dialog" aria-label="Filters">
+          {children}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function InvoiceListPage() {
@@ -198,6 +249,7 @@ export default function InvoiceListPage() {
   const total = data?.meta.total ?? 0
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const filtered = !!(search || direction || status.key || dateFrom || dateTo || partyId)
+  const advancedCount = [partyId, dateFrom || dateTo, direction, archived].filter(Boolean).length
   const isEmpty = !isPending && !isError && data.data.length === 0
 
   const sortHeader = (column: SortColumn, label: string, className?: string) => {
@@ -219,38 +271,38 @@ export default function InvoiceListPage() {
 
   return (
     <>
-      <div className="page-header">
-        <h1>Invoices</h1>
-        <div className="actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={onExport}
-            disabled={exporting}
-            title="Download the invoices matching the current filters"
-          >
-            {exporting && <span className="spinner" aria-hidden="true" />}
-            {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => setShowUpload((s) => !s)}>
-            {showUpload ? 'Close upload' : 'Upload invoice'}
-          </button>
-          <Link to="/invoices/new" className="btn-primary">
-            Create invoice
-          </Link>
-        </div>
-      </div>
+      <Topbar
+        title="Invoices"
+        subtitle={data ? `${total} ${archived ? 'archived ' : ''}invoice${total === 1 ? '' : 's'}${filtered ? ' match these filters' : ''}` : undefined}
+        actions={
+          <>
+            <Button
+              icon={<Download size={14} aria-hidden="true" />}
+              onClick={onExport}
+              loading={exporting}
+              title="Download the invoices matching the current filters"
+            >
+              {exporting ? 'Exporting…' : 'Export CSV'}
+            </Button>
+            <Button icon={<Upload size={14} aria-hidden="true" />} onClick={() => setShowUpload((open) => !open)} aria-expanded={showUpload}>
+              {showUpload ? 'Close upload' : 'Upload'}
+            </Button>
+            <ButtonLink to="/invoices/new" variant="primary" icon={<Plus size={14} aria-hidden="true" />}>
+              Create invoice
+            </ButtonLink>
+          </>
+        }
+      />
 
       {(showUpload || (isEmpty && !filtered && !archived)) && <UploadPanel />}
 
-      <div className="list-filters">
-        {/* Row 1: status chips */}
-        <div className="chip-bar" role="group" aria-label="Filter by status">
+      <div className="list-toolbar">
+        <div className="filter-pills" role="group" aria-label="Filter by status">
           {STATUS_CHIPS.map((chip) => (
             <button
               key={chip.key || 'all'}
               type="button"
-              className="chip"
+              className="filter-pill"
               aria-pressed={status.key === chip.key}
               onClick={() => update({ status: chip.key })}
             >
@@ -258,113 +310,145 @@ export default function InvoiceListPage() {
             </button>
           ))}
         </div>
-
-        {/* Row 2: archive, direction, search, date range, sort */}
-        <div className="filter-row">
-          <div className="segmented" role="group" aria-label="Archive status">
-            <button type="button" aria-pressed={!archived} onClick={() => update({ archived: '' })}>
-              Active
-            </button>
-            <button type="button" aria-pressed={archived} onClick={() => update({ archived: 'true' })}>
-              Archived
-            </button>
-          </div>
-          <div className="segmented" role="group" aria-label="Direction">
-            {DIRECTION_TABS.map((tab) => (
-              <button
-                key={tab.value || 'all'}
-                type="button"
-                aria-pressed={direction === tab.value}
-                onClick={() => update({ direction: tab.value })}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          <PartyFilter value={partyId} onChange={(id) => update({ party_id: id })} />
-          <input
-            type="search"
-            className="search-input filter-search"
-            placeholder="Search number, party or description…"
-            aria-label="Search invoices"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-          <div className="date-range" role="group" aria-label="Invoice date range">
+        <div className="list-toolbar-right">
+          <label className="search-box">
+            <Search size={14} aria-hidden="true" />
             <input
-              type="date"
-              aria-label="From date"
-              title="Invoice date from"
-              value={dateFrom}
-              max={dateTo || undefined}
-              aria-invalid={rangeInvalid}
-              onChange={(e) => update({ date_from: e.target.value })}
+              type="search"
+              placeholder="Search number, party or description…"
+              aria-label="Search invoices"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
             />
-            <span className="muted small" aria-hidden="true">
-              –
-            </span>
-            <input
-              type="date"
-              aria-label="To date"
-              title="Invoice date to"
-              value={dateTo}
-              min={dateFrom || undefined}
-              aria-invalid={rangeInvalid}
-              onChange={(e) => update({ date_to: e.target.value })}
-            />
-            {(dateFrom || dateTo) && (
+          </label>
+          <FilterMenu activeCount={advancedCount}>
+            <div className="filter-field">
+              <span className="ui-label">Party</span>
+              <PartyFilter value={partyId} onChange={(id) => update({ party_id: id })} />
+            </div>
+            <div className="filter-field">
+              <span className="ui-label" id="date-range-label">
+                Invoice date
+              </span>
+              <div className="date-range" role="group" aria-labelledby="date-range-label">
+                <input
+                  type="date"
+                  aria-label="From date"
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  aria-invalid={rangeInvalid}
+                  onChange={(e) => update({ date_from: e.target.value })}
+                />
+                <span className="muted" aria-hidden="true">
+                  –
+                </span>
+                <input
+                  type="date"
+                  aria-label="To date"
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  aria-invalid={rangeInvalid}
+                  onChange={(e) => update({ date_to: e.target.value })}
+                />
+              </div>
+              {rangeInvalid && (
+                <small className="field-error" role="alert">
+                  "To" must be on or after "From".
+                </small>
+              )}
+            </div>
+            <div className="filter-field">
+              <span className="ui-label" id="direction-label">
+                Direction
+              </span>
+              <div className="segmented-flat" role="group" aria-labelledby="direction-label">
+                {DIRECTION_TABS.map((tab) => (
+                  <button key={tab.value || 'all'} type="button" aria-pressed={direction === tab.value} onClick={() => update({ direction: tab.value })}>
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="filter-field">
+              <label className="ui-label" htmlFor="invoice-sort">
+                Sort by
+              </label>
+              <select
+                id="invoice-sort"
+                value={toSortParam(sort)}
+                onChange={(e) => {
+                  const next = parseSort(e.target.value)
+                  if (next) changeSort(next)
+                }}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="filter-check">
+              <input type="checkbox" checked={archived} onChange={(e) => update({ archived: e.target.checked ? 'true' : '' })} />
+              Show archived invoices
+            </label>
+            {advancedCount > 0 && (
               <button
                 type="button"
-                className="btn-link small"
-                onClick={() => update({ date_from: '', date_to: '' })}
+                className="btn-link filter-clear"
+                onClick={() => update({ party_id: '', date_from: '', date_to: '', direction: '', archived: '' })}
               >
-                Clear
+                Clear filters
               </button>
             )}
-          </div>
-          <select
-            className="filter-select"
-            aria-label="Sort invoices"
-            value={toSortParam(sort)}
-            onChange={(e) => {
-              const next = parseSort(e.target.value)
-              if (next) changeSort(next)
-            }}
-          >
-            {SORT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          </FilterMenu>
         </div>
-        {rangeInvalid && (
-          <small className="field-error" role="alert">
-            "To" must be on or after "From".
-          </small>
-        )}
       </div>
+
+      {(partyId || archived) && (
+        <div className="active-filters">
+          {archived && (
+            <button type="button" className="filter-tag" onClick={() => update({ archived: '' })}>
+              Archived <X size={12} aria-label="Remove" />
+            </button>
+          )}
+          {partyId && (
+            <button type="button" className="filter-tag" onClick={() => update({ party_id: '' })}>
+              Party filter on <X size={12} aria-label="Remove" />
+            </button>
+          )}
+        </div>
+      )}
 
       {restore.error && <p className="form-error">{errorMessage(restore.error)}</p>}
 
-      {isPending ? (
-        <p className="muted">Loading…</p>
-      ) : isError ? (
+      {isError ? (
         <p className="form-error">{errorMessage(error)}</p>
-      ) : data.data.length === 0 ? (
-        <div className="empty-state">
-          <p>
-            {filtered
-              ? 'No invoices match these filters.'
-              : archived
-                ? 'No archived invoices.'
-                : 'No invoices yet — upload one to get started.'}
-          </p>
+      ) : isEmpty ? (
+        <div className="ui-card">
+          {filtered || archived ? (
+            <EmptyState
+              icon={Search}
+              title={archived && !filtered ? 'No archived invoices' : 'No invoices match these filters'}
+              body={archived && !filtered ? 'Archived invoices appear here.' : 'Try a different status, search or filter.'}
+            />
+          ) : (
+            <EmptyState
+              icon={FileText}
+              title="No invoices yet"
+              body="Create your first invoice or upload one."
+              action={
+                <ButtonLink to="/invoices/new" variant="primary" icon={<Plus size={14} aria-hidden="true" />}>
+                  Create invoice
+                </ButtonLink>
+              }
+            />
+          )}
         </div>
       ) : (
-        <>
-          <div className="table-wrap" style={{ opacity: isPlaceholderData ? 0.6 : 1 }}>
-            <table className="table invoice-table">
+        <div className="ui-card list-card">
+          <div className={`table-scroll${isPlaceholderData ? ' is-refreshing' : ''}`}>
+            <table className="ui-table invoice-table">
               <thead>
                 <tr>
                   {sortHeader('invoice_number', 'Invoice #')}
@@ -378,12 +462,15 @@ export default function InvoiceListPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.data.map((inv) => {
+                {isPending ? (
+                  <SkeletonRows rows={8} columns={8} />
+                ) : (
+                  data.data.map((inv) => {
                   const hint = timingHint(inv, today)
                   return (
                     <tr
                       key={inv.id}
-                      className={`row-link${inv.is_archived ? ' row-archived' : ''}${
+                      className={`is-clickable${inv.is_archived ? ' row-archived' : ''}${
                         openMenuId === inv.id ? ' row-menu-open' : ''
                       }`}
                       onClick={() => navigate(`/invoices/${inv.id}`)}
@@ -391,15 +478,15 @@ export default function InvoiceListPage() {
                       <td>
                         <Link
                           to={`/invoices/${inv.id}`}
-                          className="invoice-link"
+                          className="row-link"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {inv.invoice_number || <span className="muted">(no number)</span>}
                         </Link>
                         {inv.is_duplicate_flag && (
-                          <span className="badge status-duplicate" title="Possible duplicate">
+                          <Badge tone="warning" className="dup-badge" title="Possible duplicate">
                             Duplicate?
-                          </span>
+                          </Badge>
                         )}
                       </td>
                       <td>{inv.party?.display_name ?? '—'}</td>
@@ -408,10 +495,8 @@ export default function InvoiceListPage() {
                       </td>
                       <td className="hide-sm">{formatDate(inv.invoice_date)}</td>
                       <td>
-                        {formatDate(inv.due_date)}
-                        {hint && (
-                          <div className={`timing-hint timing-hint-${inv.timing_status}`}>{hint}</div>
-                        )}
+                        <span className="cell-date">{formatDate(inv.due_date)}</span>
+                        {hint && <span className={`cell-caption timing-${inv.timing_status}`}>{hint}</span>}
                       </td>
                       <td className="num">
                         {formatAmount(inv.total, inv.currency)}
@@ -430,32 +515,27 @@ export default function InvoiceListPage() {
                       </td>
                     </tr>
                   )
-                })}
+                  })
+                )}
               </tbody>
             </table>
           </div>
-          <div className="pagination">
-            <span className="muted small">
-              {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
-            </span>
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={page <= 1}
-              onClick={() => update({ page: String(page - 1) })}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={page >= pageCount}
-              onClick={() => update({ page: String(page + 1) })}
-            >
-              Next
-            </button>
-          </div>
-        </>
+          {data && total > 0 && (
+            <div className="pagination-bar">
+              <span className="pagination-range">
+                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+              </span>
+              <div className="pagination-buttons">
+                <Button size="sm" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>
+                  Previous
+                </Button>
+                <Button size="sm" disabled={page >= pageCount} onClick={() => update({ page: String(page + 1) })}>
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {toast && <Toast message={toast} onDismiss={dismissToast} />}

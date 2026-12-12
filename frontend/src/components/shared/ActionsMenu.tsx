@@ -1,3 +1,4 @@
+import { MoreHorizontal } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -91,7 +92,7 @@ export function ActionsMenu({ label, actions }: { label: string; actions: MenuAc
           setOpen((value) => !value)
         }}
       >
-        <span aria-hidden="true">⋯</span>
+        <MoreHorizontal size={16} aria-hidden="true" />
       </button>
       {open &&
         createPortal(

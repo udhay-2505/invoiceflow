@@ -43,7 +43,7 @@ export function ClientPortalCard({ partyId, compact = false }: { partyId: string
 
   return (
     <section className={compact ? 'card card-wide' : 'card'} aria-labelledby={`portal-${partyId}`}>
-      <h2 id={`portal-${partyId}`}>Client Portal</h2>
+      <h2 id={`portal-${partyId}`}>Client portal</h2>
       <p className="muted small">
         One private link where {party?.display_name ?? 'this party'} can see every invoice you've issued them, what's
         paid and what's outstanding. Valid for 90 days.

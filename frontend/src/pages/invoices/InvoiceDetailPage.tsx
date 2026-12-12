@@ -1,13 +1,20 @@
+import { ArrowLeft, Download, Pencil } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { downloadInvoicePdf } from '../../api/exports'
 import { invoiceOverpaymentFrom, type InvoiceInput, type InvoiceOverpayment } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
-import { Modal } from '../../components/shared/Modal'
+import { Topbar } from '../../components/layout/Topbar'
+import { Badge } from '../../components/ui/Badge'
+import { Button, ButtonLink } from '../../components/ui/Button'
+import { Card, CardHeader } from '../../components/ui/Card'
+import { Modal } from '../../components/ui/Modal'
+import { SkeletonCard } from '../../components/ui/Skeleton'
 import { useInvoice, useSetInvoiceArchived, useUpdateInvoice } from '../../hooks/useInvoices'
-import { formatDate } from '../../utils/dates'
+import { formatDate } from '../../utils/format'
+import '../../styles/pages/invoices.css'
 import { formatINR } from '../../utils/money'
-import { DirectionBadge, DocumentViewer, PaymentStatusBadge, TimingStatusBadge } from './components'
+import { DirectionBadge, DocumentViewer, PaymentProgress, PaymentStatusBadge, TimingStatusBadge } from './components'
 import { DIRECTION_LABELS, dueHint, formatAmount } from './format'
 import { ClientPortalCard } from '../parties/ClientPortalCard'
 import { EmailHistory, SendInvoiceButton } from './InvoiceEmail'
@@ -15,6 +22,31 @@ import { InvoiceForm } from './InvoiceForm'
 import { InvoiceLifecycleActions } from './InvoiceLifecycleActions'
 import { LineItemsSection } from './LineItemsSection'
 import { PaymentsSection } from './PaymentsSection'
+
+/** Placeholder with the page's two-column shape. */
+function DetailSkeleton() {
+  return (
+    <div className="detail-layout" role="status" aria-label="Loading invoice">
+      <div className="detail-main">
+        <SkeletonCard lines={5} />
+        <SkeletonCard lines={4} />
+      </div>
+      <div className="detail-side">
+        <SkeletonCard lines={3} />
+        <SkeletonCard lines={5} />
+      </div>
+    </div>
+  )
+}
+
+function TotalRow({ label, value, strong = false }: { label: string; value: ReactNode; strong?: boolean }) {
+  return (
+    <div className={`totals-row${strong ? ' is-strong' : ''}`}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  )
+}
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
   const empty = value === null || value === undefined || value === '' || value === '—'
@@ -33,7 +65,6 @@ export default function InvoiceDetailPage() {
   const { data: invoice, isPending, isError, error } = useInvoice(id)
   const update = useUpdateInvoice(id!)
   const [editing, setEditing] = useState(false)
-  const [tab, setTab] = useState<'details' | 'lines'>('details')
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [pdfBusy, setPdfBusy] = useState(false)
   // A save whose new total is below the amount paid, waiting for the user to confirm.
@@ -43,8 +74,20 @@ export default function InvoiceDetailPage() {
   } | null>(null)
   const [confirmError, setConfirmError] = useState<string | null>(null)
 
-  if (isPending) return <p className="muted">Loading…</p>
-  if (isError) return <p className="form-error">{errorMessage(error)}</p>
+  if (isPending)
+    return (
+      <>
+        <Topbar title="Invoice" />
+        <DetailSkeleton />
+      </>
+    )
+  if (isError)
+    return (
+      <>
+        <Topbar title="Invoice" />
+        <p className="form-error">{errorMessage(error)}</p>
+      </>
+    )
 
   const pending = invoice.review_status === 'pending_review'
   const hasLines = (invoice.line_items?.length ?? 0) > 0
@@ -76,70 +119,32 @@ export default function InvoiceDetailPage() {
 
   return (
     <>
-      <div className="page-header">
-        <div>
-          <Link to="/invoices" className="muted small">
-            ← All invoices
-          </Link>
-          <h1>
-            {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : 'Invoice (no number)'}{' '}
-            <DirectionBadge direction={invoice.direction} />
-          </h1>
-          <div className="badge-row">
-            {pending ? (
-              <span className="badge status-pending">Pending review</span>
-            ) : (
-              <>
-                <PaymentStatusBadge status={invoice.payment_status} />
-                <TimingStatusBadge status={invoice.timing_status} />
-                {hint && <span className="muted small">{hint}</span>}
-              </>
-            )}
-          </div>
-        </div>
-        <div className="actions">
-          {pending ? (
-            <Link to={`/invoices/${invoice.id}/review`} className="btn-primary">
-              Review &amp; confirm
+      <Topbar
+        title={
+          <span className="topbar-title-row">
+            <Link to="/invoices" className="ui-btn-icon" aria-label="All invoices" title="All invoices">
+              <ArrowLeft size={16} aria-hidden="true" />
             </Link>
+            {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : 'Invoice (no number)'}
+            <DirectionBadge direction={invoice.direction} />
+          </span>
+        }
+        subtitle={invoice.party?.display_name ?? 'No party'}
+        actions={
+          pending ? (
+            <ButtonLink to={`/invoices/${invoice.id}/review`} variant="primary">
+              Review &amp; confirm
+            </ButtonLink>
           ) : (
-            !editing && (
-              <>
-                {/* Archived invoices are read-only (the API answers 405); unarchive to edit. */}
-                {!invoice.is_archived && (
-                  <button type="button" className="btn-primary" onClick={() => setEditing(true)}>
-                    Edit
-                  </button>
-                )}
-                <SendInvoiceButton invoice={invoice} />
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={pdfBusy}
-                  onClick={async () => {
-                    setPdfError(null)
-                    setPdfBusy(true)
-                    try {
-                      await downloadInvoicePdf(invoice.id)
-                    } catch (error) {
-                      setPdfError(errorMessage(error))
-                    } finally {
-                      setPdfBusy(false)
-                    }
-                  }}
-                >
-                  {pdfBusy ? 'Preparing…' : 'Download PDF'}
-                </button>
-                <InvoiceLifecycleActions
-                  invoice={invoice}
-                  variant="buttons"
-                  onDeleted={() => navigate('/invoices', { replace: true })}
-                />
-              </>
+            !editing &&
+            !invoice.is_archived && (
+              <Button variant="primary" icon={<Pencil size={14} aria-hidden="true" />} onClick={() => setEditing(true)}>
+                Edit
+              </Button>
             )
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {pdfError && (
         <p className="form-error" role="alert">
@@ -223,102 +228,140 @@ export default function InvoiceDetailPage() {
           amountsLocked={hasLines}
         />
       ) : (
-        <>
-        {hasLines && (
-          <div className="page-tabs" role="tablist" aria-label="Invoice sections">
-            <button
-              type="button"
-              role="tab"
-              id="tab-details"
-              aria-selected={tab === 'details'}
-              aria-controls="panel-invoice"
-              onClick={() => setTab('details')}
-            >
-              Details
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="tab-lines"
-              aria-selected={tab === 'lines'}
-              aria-controls="panel-invoice"
-              onClick={() => setTab('lines')}
-            >
-              Line Items ({invoice.line_items?.length})
-            </button>
-          </div>
-        )}
-        {hasLines && tab === 'lines' ? (
-          <div role="tabpanel" id="panel-invoice" aria-labelledby="tab-lines">
-            <LineItemsSection invoice={invoice} />
-          </div>
-        ) : (
-        <div className="detail-grid" {...(hasLines ? { role: 'tabpanel', id: 'panel-invoice', 'aria-labelledby': 'tab-details' } : {})}>
-          <section className="card">
-            <h2>Details</h2>
-            <dl className="dl">
-              <Field
-                label="Party"
-                value={
-                  invoice.party ? (
-                    <Link to={`/parties/${invoice.party.id}`}>{invoice.party.display_name}</Link>
-                  ) : null
+        <div className="detail-layout">
+          <div className="detail-main">
+            <Card aria-labelledby="invoice-summary-title">
+              <CardHeader
+                titleId="invoice-summary-title"
+                title="Summary"
+                actions={
+                  pending ? (
+                    <Badge tone="warning">Pending review</Badge>
+                  ) : (
+                    <span className="badge-row">
+                      <PaymentStatusBadge status={invoice.payment_status} />
+                      <TimingStatusBadge status={invoice.timing_status} />
+                    </span>
+                  )
                 }
               />
-              <Field label="Direction" value={DIRECTION_LABELS[invoice.direction]} />
-              <Field label="Invoice number" value={invoice.invoice_number} />
-              <Field label="Invoice date" value={formatDate(invoice.invoice_date)} />
-              <Field label="Due date" value={formatDate(invoice.due_date)} />
-              <Field label="Currency" value={invoice.currency} />
-              <Field label="Description" value={invoice.description} />
-              {!pending && (
+              <dl className="detail-facts">
                 <Field
-                  label="Last emailed"
+                  label="Party"
+                  value={invoice.party ? <Link to={`/parties/${invoice.party.id}`}>{invoice.party.display_name}</Link> : null}
+                />
+                <Field label="Direction" value={DIRECTION_LABELS[invoice.direction]} />
+                <Field label="Invoice number" value={invoice.invoice_number} />
+                <Field label="Invoice date" value={formatDate(invoice.invoice_date)} />
+                <Field
+                  label="Due date"
                   value={
-                    invoice.email_sent_at
-                      ? new Date(invoice.email_sent_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-                      : null
+                    invoice.due_date ? (
+                      <>
+                        {formatDate(invoice.due_date)}
+                        {hint && !pending && <span className={`cell-caption timing-${invoice.timing_status}`}>{hint}</span>}
+                      </>
+                    ) : null
                   }
                 />
-              )}
-            </dl>
-          </section>
+                <Field label="Currency" value={invoice.currency} />
+                {!pending && (
+                  <Field
+                    label="Last emailed"
+                    value={
+                      invoice.email_sent_at
+                        ? new Date(invoice.email_sent_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                        : null
+                    }
+                  />
+                )}
+              </dl>
+            </Card>
 
-          <section className="card">
-            <h2>Amounts</h2>
-            <dl className="dl">
-              <Field label="Subtotal" value={formatAmount(invoice.subtotal, invoice.currency)} />
-              <Field label="Discount" value={formatAmount(invoice.discount, invoice.currency)} />
-              <Field label="Tax" value={formatAmount(invoice.tax_amount, invoice.currency)} />
-              <Field label="Total" value={<strong>{formatAmount(invoice.total, invoice.currency)}</strong>} />
+            {hasLines && <LineItemsSection invoice={invoice} />}
+
+            {/* Manually created invoices have no source document. */}
+            {(invoice.documents.length > 0 || !hasLines) && (
+              <Card aria-labelledby="invoice-document-title">
+                <CardHeader titleId="invoice-document-title" title="Document" />
+                <div className="ui-card-body">
+                  <DocumentViewer documents={invoice.documents} />
+                </div>
+              </Card>
+            )}
+
+            {!pending && <PaymentsSection invoice={invoice} readOnly={invoice.is_archived} />}
+            {!pending && <EmailHistory invoice={invoice} />}
+          </div>
+
+          <aside className="detail-side" aria-label="Invoice actions and totals">
+            {!pending && (
+              <Card aria-labelledby="invoice-actions-title">
+                <CardHeader titleId="invoice-actions-title" title="Actions" />
+                <div className="ui-card-body detail-actions">
+                  <SendInvoiceButton invoice={invoice} />
+                  <Button
+                    icon={<Download size={14} aria-hidden="true" />}
+                    loading={pdfBusy}
+                    onClick={async () => {
+                      setPdfError(null)
+                      setPdfBusy(true)
+                      try {
+                        await downloadInvoicePdf(invoice.id)
+                      } catch (error) {
+                        setPdfError(errorMessage(error))
+                      } finally {
+                        setPdfBusy(false)
+                      }
+                    }}
+                  >
+                    {pdfBusy ? 'Preparing…' : 'Download PDF'}
+                  </Button>
+                  <InvoiceLifecycleActions
+                    invoice={invoice}
+                    variant="buttons"
+                    onDeleted={() => navigate('/invoices', { replace: true })}
+                  />
+                </div>
+              </Card>
+            )}
+
+            <Card aria-labelledby="invoice-totals-title">
+              <CardHeader titleId="invoice-totals-title" title="Totals" />
+              <dl className="totals">
+                <TotalRow label="Subtotal" value={formatAmount(invoice.subtotal, invoice.currency)} />
+                <TotalRow label="Discount" value={formatAmount(invoice.discount, invoice.currency)} />
+                <TotalRow label="Tax" value={formatAmount(invoice.tax_amount, invoice.currency)} />
+                <TotalRow label="Total" value={formatAmount(invoice.total, invoice.currency)} strong />
+                {!pending && (
+                  <>
+                    <TotalRow label="Paid" value={formatAmount(invoice.amount_paid, invoice.currency)} />
+                    <TotalRow label="Outstanding" value={formatAmount(invoice.outstanding, invoice.currency)} strong />
+                    {invoice.overpaid && invoice.overpaid !== '0.00' && (
+                      <TotalRow label="Overpaid" value={formatAmount(invoice.overpaid, invoice.currency)} />
+                    )}
+                  </>
+                )}
+              </dl>
               {!pending && (
-                <>
-                  <Field label="Paid" value={formatAmount(invoice.amount_paid, invoice.currency)} />
-                  <Field label="Outstanding" value={formatAmount(invoice.outstanding, invoice.currency)} />
-                  {invoice.overpaid && invoice.overpaid !== '0.00' && (
-                    <Field label="Overpaid" value={formatAmount(invoice.overpaid, invoice.currency)} />
-                  )}
-                </>
+                <div className="totals-progress">
+                  <PaymentProgress invoice={invoice} />
+                </div>
               )}
-            </dl>
-          </section>
+            </Card>
 
-          {/* Manually created invoices have no source document. */}
-          {(invoice.documents.length > 0 || !hasLines) && (
-            <section className="card card-wide">
-              <h2>Document</h2>
-              <DocumentViewer documents={invoice.documents} />
-            </section>
-          )}
+            {!pending && invoice.party && invoice.direction === 'incoming' && (
+              <ClientPortalCard partyId={invoice.party.id} compact />
+            )}
 
-          {!pending && <PaymentsSection invoice={invoice} readOnly={invoice.is_archived} />}
-          {!pending && <EmailHistory invoice={invoice} />}
-          {!pending && invoice.party && invoice.direction === 'incoming' && (
-            <ClientPortalCard partyId={invoice.party.id} compact />
-          )}
+            <Card aria-labelledby="invoice-notes-title">
+              <CardHeader titleId="invoice-notes-title" title="Notes" />
+              <p className={`ui-card-body detail-notes${invoice.description ? '' : ' muted'}`}>
+                {invoice.description || 'No notes'}
+              </p>
+            </Card>
+          </aside>
         </div>
-        )}
-        </>
       )}
     </>
   )

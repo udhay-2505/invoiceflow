@@ -1,0 +1,215 @@
+/* Phase 18 bridge: the pre-redesign class names used across pages, restyled with the new
+ * tokens so every page shares one look. Loaded after index.css. */
+
+.card {
+  background: var(--color-bg-surface);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  box-shadow: none;
+}
+
+.card > h2,
+.card .section-header h2,
+.card header h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-card-title);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.section-header h2 {
+  margin: 0;
+}
+
+.detail-grid {
+  gap: var(--gap-cards);
+}
+
+.dl-row dt {
+  font-size: var(--text-label);
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+/* Generic badge: square corners, 11px */
+.badge {
+  padding: 2px 7px;
+  border: 0.5px solid var(--color-border);
+  border-radius: var(--radius-badge);
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.empty-state {
+  padding: 40px var(--space-4);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.warning-banner {
+  border: 0.5px solid var(--attention-border);
+  border-radius: var(--radius-card);
+  background: var(--attention-bg);
+  color: var(--attention-text);
+  font-size: 13px;
+}
+
+.archived-banner {
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.page-tabs {
+  border-bottom: var(--border-hairline);
+}
+
+.page-tabs button {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  opacity: 1;
+}
+
+.page-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: var(--weight-medium);
+}
+
+/* Segmented controls: flat grey track, white active segment */
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: none;
+  border-radius: var(--radius-button);
+  background: #e9ebee;
+  overflow: visible;
+}
+
+.segmented button {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.segmented button + button {
+  border-left: none;
+}
+
+.segmented button[aria-pressed='true'],
+.segmented button[aria-selected='true'] {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 0 0 0.5px var(--color-border);
+}
+
+/* Chips (filter pills on older list pages) */
+.chip {
+  padding: 5px 11px;
+  border: 0.5px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: #ffffff;
+}
+
+/* Payment progress bar */
+.pay-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+
+.pay-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+.pay-progress-paid > span {
+  background: var(--color-success);
+}
+
+.pay-progress-partially_paid > span {
+  background: var(--color-warning);
+}
+
+/* Old stat tiles (reports) */
+.stat-card {
+  background: var(--color-bg-surface);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+
+.stat-label {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-hint {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.form-card,
+.inline-form {
+  background: var(--color-bg-surface);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.form-card .form-card,
+.form-card .inline-form {
+  border: none;
+  padding: 0;
+}
+
+.success-notice {
+  border: 0.5px solid var(--badge-paid-border);
+  border-radius: var(--radius-button);
+  background: var(--badge-paid-bg);
+  color: var(--badge-paid-text);
+}
