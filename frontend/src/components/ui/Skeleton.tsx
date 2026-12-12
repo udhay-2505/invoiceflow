@@ -68,3 +68,54 @@ export function SkeletonCard({ lines = 4, height }: { lines?: number; height?: n
     </div>
   )
 }
+
+/**
+ * Whole-page placeholders shaped like the page: `detail` (two columns of cards), `form`
+ * (a card of label + input pairs), `table`, `cards` (KPI row + card), or `lines` (a few
+ * text lines inside an existing card).
+ */
+export function PageSkeleton({ variant, label = 'Loading' }: { variant: 'detail' | 'form' | 'table' | 'cards' | 'lines'; label?: string }) {
+  if (variant === 'table') return <SkeletonTable label={label} />
+  if (variant === 'lines')
+    return (
+      <div className="ui-skeleton-lines" role="status" aria-label={label}>
+        <Skeleton width="60%" />
+        <Skeleton width="85%" />
+        <Skeleton width="40%" />
+      </div>
+    )
+  if (variant === 'form')
+    return (
+      <div className="ui-card ui-card-pad ui-skeleton-form" role="status" aria-label={label}>
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="ui-skeleton-field">
+            <Skeleton width={90} height={11} />
+            <Skeleton height={36} />
+          </div>
+        ))}
+      </div>
+    )
+  if (variant === 'cards')
+    return (
+      <div className="ui-skeleton-stack" role="status" aria-label={label}>
+        <div className="ui-skeleton-kpis">
+          <SkeletonKpi />
+          <SkeletonKpi />
+          <SkeletonKpi />
+        </div>
+        <SkeletonCard lines={5} />
+      </div>
+    )
+  return (
+    <div className="ui-skeleton-detail" role="status" aria-label={label}>
+      <div className="ui-skeleton-stack">
+        <SkeletonCard lines={5} />
+        <SkeletonCard lines={4} />
+      </div>
+      <div className="ui-skeleton-stack">
+        <SkeletonCard lines={3} />
+        <SkeletonCard lines={4} />
+      </div>
+    </div>
+  )
+}

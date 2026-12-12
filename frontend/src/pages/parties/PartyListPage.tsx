@@ -6,6 +6,9 @@ import type { PartyType } from '../../types/api'
 import { partyTypeLabel } from './labels'
 import { ActionsMenu } from '../../components/shared/ActionsMenu'
 import { Toast } from '../../components/shared/Toast'
+import { Search, Users } from 'lucide-react'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { SkeletonTable } from '../../components/ui/Skeleton'
 
 const PAGE_SIZE = 20
 
@@ -134,27 +137,31 @@ export default function PartyListPage() {
       </div>
 
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <SkeletonTable rows={6} columns={5} label="Loading parties" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : data.data.length === 0 ? (
-        <div className="empty-state">
+        <div className="ui-card">
           {search || type || customType ? (
-            <p>No parties match these filters.</p>
+            <EmptyState icon={Search} title="No parties match these filters" body="Try a different type or search." />
           ) : archived ? (
-            <p>No archived parties.</p>
+            <EmptyState icon={Users} title="No archived parties" body="Archived customers and suppliers appear here." />
           ) : (
-            <>
-              <p>You haven't added any customers or suppliers yet.</p>
-              <Link to="/parties/new" className="btn-primary">
-                Add your first party
-              </Link>
-            </>
+            <EmptyState
+              icon={Users}
+              title="No customers or suppliers yet"
+              body="Add the businesses you invoice and buy from."
+              action={
+                <Link to="/parties/new" className="btn-primary">
+                  Add party
+                </Link>
+              }
+            />
           )}
         </div>
       ) : (
         <>
-          <div className="table-wrap" style={{ opacity: isPlaceholderData ? 0.6 : 1 }}>
+          <div className={`table-wrap${isPlaceholderData ? " is-refreshing" : ""}`}>
             <table className="table parties-table">
               <thead>
                 <tr>

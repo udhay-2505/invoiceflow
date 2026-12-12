@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useWorkspaceSettings } from '../../hooks/useSettings'
 import { ManualInvoiceForm } from './ManualInvoiceForm'
 import { UploadPanel } from './UploadPanel'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 type Tab = 'upload' | 'manual'
 
@@ -53,7 +54,7 @@ export default function NewInvoicePage() {
         </div>
       ) : (
         <div role="tabpanel" id="panel-manual" aria-labelledby="tab-manual">
-          {settingsReady ? <ManualInvoiceForm /> : <p className="muted">Loading…</p>}
+          {settingsReady ? <ManualInvoiceForm /> : <PageSkeleton variant="form" />}
         </div>
       )}
     </>

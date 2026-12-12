@@ -8,7 +8,7 @@ export function ProtectedRoute() {
   const location = useLocation()
   const { data: user, isPending, isError, error } = useMe()
 
-  if (isPending) return <p className="page-status">Loading…</p>
+  if (isPending) return <div className="page-status" role="status" aria-label="Loading" />
 
   if (isError) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {

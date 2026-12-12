@@ -136,7 +136,7 @@ export function PayNowButton({
             Opening payment…
           </>
         ) : (
-          'Pay Now'
+          'Pay now'
         )}
       </button>
       {message && (

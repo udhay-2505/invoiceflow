@@ -7,6 +7,7 @@ import { EstimateLinesTable } from '../estimates/components'
 import { PortalBrand, PortalContactFooter, PortalStatusBadge } from '../portal/components'
 import { formatAmount, PAYMENT_METHOD_LABELS } from './format'
 import { PayNowButton } from './PayNowButton'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 /** /invoice-portal/:token — public, read-only view of one invoice (no app shell). */
 export default function InvoicePortalPage() {
@@ -16,7 +17,7 @@ export default function InvoicePortalPage() {
   if (isPending) {
     return (
       <main className="portal-page">
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="form" />
       </main>
     )
   }

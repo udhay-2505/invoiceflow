@@ -6,6 +6,7 @@ import { useDismissAlert, useDismissAllAlerts, useAlerts, useGenerateAlerts } fr
 import { useMe } from '../../hooks/useAuth'
 import type { AlertSeverity, BusinessAlert } from '../../types/reports'
 import { alertLink, SEVERITY, timeAgo } from './goalLabels'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const FILTERS: { value: AlertSeverity | undefined; label: string }[] = [
   { value: undefined, label: 'All' },
@@ -79,7 +80,7 @@ export function AlertsTab() {
           ))}
           {canGenerate && (
             <button type="button" className="btn-secondary" disabled={generate.isPending} onClick={() => generate.mutate()}>
-              {generate.isPending ? 'Checking…' : 'Regenerate Alerts'}
+              {generate.isPending ? 'Checking…' : 'Regenerate alerts'}
             </button>
           )}
         </div>
@@ -95,7 +96,7 @@ export function AlertsTab() {
       {error && <p className="form-error">{errorMessage(error)}</p>}
 
       {query.isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="table" />
       ) : query.isError ? (
         <p className="form-error">{errorMessage(query.error)}</p>
       ) : alerts.length === 0 ? (

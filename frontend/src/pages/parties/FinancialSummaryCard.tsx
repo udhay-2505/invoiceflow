@@ -6,6 +6,7 @@ import { usePartyFinancialProfile } from '../../hooks/useIntelligence'
 import { formatDate } from '../../utils/dates'
 import { formatINR } from '../../utils/money'
 import { RiskFlagBadges } from '../reports/RiskFlagBadges'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 function days(value: number | null): string {
   return value === null ? '—' : `${value.toLocaleString('en-IN', { maximumFractionDigits: 1 })} days`
@@ -26,13 +27,13 @@ export function FinancialSummaryCard({ partyId }: { partyId: string }) {
   return (
     <section className="card card-wide" aria-labelledby="party-financial">
       <div className="section-header">
-        <h2 id="party-financial">Financial Summary</h2>
+        <h2 id="party-financial">Financial summary</h2>
         <Link to={`/reports?tab=party&party_id=${partyId}`} className="small">
           View full statement →
         </Link>
       </div>
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="lines" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (
@@ -57,7 +58,7 @@ function Summary({ profile }: { profile: NonNullable<ReturnType<typeof usePartyF
             <>
               <div className="party-metrics">
                 <div>
-                  <div className="stat-label">Lifetime Revenue</div>
+                  <div className="stat-label">Lifetime revenue</div>
                   <div className="party-metric-value">{formatINR(c.lifetime_revenue_paise)}</div>
                   <div className="muted small">
                     {c.invoice_count} invoice{c.invoice_count === 1 ? '' : 's'}
@@ -76,7 +77,7 @@ function Summary({ profile }: { profile: NonNullable<ReturnType<typeof usePartyF
                   <div className="muted small">{c.overdue_paise > 0 ? `${formatINR(c.overdue_paise)} overdue` : 'Nothing overdue'}</div>
                 </div>
                 <div>
-                  <div className="stat-label">Last Invoice</div>
+                  <div className="stat-label">Last invoice</div>
                   <div className="party-metric-value">{c.last_invoice_date ? formatDate(c.last_invoice_date) : '—'}</div>
                   <div className="muted small">
                     {c.last_payment_date ? `Last paid ${formatDate(c.last_payment_date)}` : 'No payments yet'}

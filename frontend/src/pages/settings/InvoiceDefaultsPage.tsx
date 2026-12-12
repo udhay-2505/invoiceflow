@@ -4,8 +4,8 @@ import { errorMessage } from '../../api/client'
 import { useTaxRates, useUpdateSettings, useWorkspaceSettings } from '../../hooks/useSettings'
 import type { WorkspaceSettings } from '../../types/api'
 import { bpsToPercent, CURRENCIES } from '../../utils/lineItems'
-import { SettingsTabs } from './SettingsTabs'
 import { applySettingsErrors } from './useSettingsForm'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const TERMS = [
   ['', 'No default'],
@@ -228,7 +228,6 @@ export default function InvoiceDefaultsPage() {
   const { data: settings, isPending, isError, error } = useWorkspaceSettings()
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Invoice defaults</h1>
@@ -236,7 +235,7 @@ export default function InvoiceDefaultsPage() {
         </div>
       </div>
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="form" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (

@@ -17,6 +17,9 @@ import { formatAmount } from '../invoices/format'
 import { PartyFilter } from '../invoices/PartyFilter'
 import { EstimateStatusBadge } from './components'
 import { CAN, ESTIMATE_STATUS_LABELS, ESTIMATE_STATUSES } from './labels'
+import { FileSignature, Search } from 'lucide-react'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { SkeletonTable } from '../../components/ui/Skeleton'
 
 const PAGE_SIZE = 20
 
@@ -92,13 +95,13 @@ export default function EstimateListPage() {
     if (CAN.send(row.status))
       actions.push({
         key: 'send',
-        label: 'Mark Sent',
+        label: 'Mark sent',
         onSelect: () => run(() => send.mutateAsync(row.id), `Estimate ${row.estimate_number} marked as sent.`),
       })
     if (CAN.convert(row.status))
       actions.push({
         key: 'convert',
-        label: 'Convert to Invoice',
+        label: 'Convert to invoice',
         onSelect: () =>
           run(async () => {
             const invoice = await convert.mutateAsync(row.id)
@@ -118,7 +121,7 @@ export default function EstimateListPage() {
           <p className="muted">Quotes you send to customers; convert accepted ones into invoices.</p>
         </div>
         <Link to="/estimates/new" className="btn-primary">
-          New Estimate
+          New estimate
         </Link>
       </div>
 
@@ -169,24 +172,28 @@ export default function EstimateListPage() {
       </div>
 
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <SkeletonTable rows={6} columns={7} label="Loading estimates" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : rows.length === 0 ? (
-        <div className="empty-state">
+        <div className="ui-card">
           {filtered ? (
-            <p>No estimates match these filters.</p>
+            <EmptyState icon={Search} title="No estimates match these filters" body="Try a different status, party, date or search." />
           ) : (
-            <>
-              <p>No estimates yet.</p>
-              <Link to="/estimates/new" className="btn-primary">
-                New Estimate
-              </Link>
-            </>
+            <EmptyState
+              icon={FileSignature}
+              title="No estimates yet"
+              body="Send quotes to customers and convert accepted ones into invoices."
+              action={
+                <Link to="/estimates/new" className="btn-primary">
+                  New estimate
+                </Link>
+              }
+            />
           )}
         </div>
       ) : (
-        <div className="table-wrap" style={{ opacity: isFetching ? 0.7 : 1 }}>
+        <div className={`table-wrap${isFetching ? ' is-refreshing' : ''}`}>
           <table className="table estimates-table">
             <thead>
               <tr>

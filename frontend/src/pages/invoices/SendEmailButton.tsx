@@ -16,7 +16,7 @@ function MailIcon() {
 }
 
 /**
- * "Send Invoice" / "Send Estimate": the backend emails it to the party with the PDF
+ * "Send Invoice" / "Send estimate": the backend emails it to the party with the PDF
  * attached. If no email server is configured (503), the PDF is downloaded instead so the
  * user can send it themselves. Disabled while sending; a ref also blocks a second
  * request from a fast double-click before the disabled state renders.

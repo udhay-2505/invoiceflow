@@ -82,7 +82,7 @@ export function ClientPortalCard({ partyId, compact = false }: { partyId: string
             }, 'Portal link created and copied.')
           }
         >
-          {generate.isPending ? 'Generating…' : 'Generate Portal Link'}
+          {generate.isPending ? 'Generating…' : 'Generate portal link'}
         </button>
       )}
       {problem && (

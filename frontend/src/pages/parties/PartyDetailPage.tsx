@@ -11,6 +11,7 @@ import { partyTypeLabel } from './labels'
 import { ClientPortalCard } from './ClientPortalCard'
 import { FinancialSummaryCard } from './FinancialSummaryCard'
 import { ReminderOptOutCard } from './ReminderOptOutCard'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 /** Display text for a stored custom value; '' when unset (Field shows a dash). */
 function formatCustomValue(definition: CustomFieldDefinition, value: string): string {
@@ -47,7 +48,7 @@ export default function PartyDetailPage() {
   const setArchived = useSetArchived(id!)
   const deleteParty = useDeleteParty()
 
-  if (isPending) return <p className="muted">Loading…</p>
+  if (isPending) return <PageSkeleton variant="detail" />
   if (isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const valuesByDef = new Map(party.custom_values.map((v) => [v.definition_id, v]))

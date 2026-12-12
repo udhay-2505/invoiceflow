@@ -12,7 +12,7 @@ import { formatDate } from '../../utils/dates'
 import { formatINR } from '../../utils/money'
 import { OpeningBalanceForm, RecurringItemForm } from './CashFlowForms'
 import { FREQUENCY_LABELS } from './cashFlowLabels'
-import { SettingsTabs } from './SettingsTabs'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 function ordinal(n: number): string {
   const suffix = n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'
@@ -46,7 +46,6 @@ export default function CashFlowSettingsPage() {
 
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Cash flow</h1>
@@ -60,7 +59,7 @@ export default function CashFlowSettingsPage() {
       <section className="card settings-card" aria-labelledby="balance-title">
         <h2 id="balance-title">Opening cash balance</h2>
         {balance.isPending ? (
-          <p className="muted">Loading…</p>
+          <PageSkeleton variant="form" />
         ) : balance.isError ? (
           <p className="form-error">{errorMessage(balance.error)}</p>
         ) : (
@@ -92,7 +91,7 @@ export default function CashFlowSettingsPage() {
           </p>
         )}
         {items.isPending ? (
-          <p className="muted">Loading…</p>
+          <PageSkeleton variant="form" />
         ) : items.isError ? (
           <p className="form-error">{errorMessage(items.error)}</p>
         ) : items.data.length === 0 ? (

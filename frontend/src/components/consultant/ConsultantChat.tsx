@@ -10,6 +10,7 @@ import {
 } from '../../hooks/useConsultant'
 import type { ConsultantMessage } from '../../types/consultant'
 import { formatDate, isoDate } from '../../utils/dates'
+import { PageSkeleton } from '../ui/Skeleton'
 
 const MAX_LENGTH = 2000
 const COUNTER_FROM = 1800
@@ -195,7 +196,7 @@ export function ConsultantChat({ variant, onClose }: { variant: 'panel' | 'page'
 
       <div className="consultant-body" ref={listRef}>
         {conversation.isPending ? (
-          <p className="muted">Loading…</p>
+          <PageSkeleton variant="lines" />
         ) : conversation.isError ? (
           <p className="form-error">{errorMessage(conversation.error)}</p>
         ) : (

@@ -1,0 +1,98 @@
+/* Phase 18 settings: secondary 180px nav beside the content. */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--gap-sections);
+  align-items: start;
+}
+
+.settings-nav {
+  position: sticky;
+  top: var(--page-pad-y);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav-link {
+  padding: 7px 10px;
+  border-radius: var(--radius-button);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.settings-nav-link:hover {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.settings-nav-link.active {
+  background: var(--color-accent-light);
+  color: var(--color-accent);
+  font-weight: var(--weight-medium);
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: 880px;
+}
+
+/* Each section's own header: a section title, not another topbar */
+.settings-content .page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  min-height: 0;
+}
+
+.settings-content .page-header h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--weight-medium);
+}
+
+.settings-content .page-header h1 + p,
+.settings-content .page-header p {
+  margin: 2px 0 0;
+  font-size: var(--text-label);
+  color: var(--color-text-muted);
+}
+
+.settings-content .form-card,
+.settings-content .settings-form {
+  max-width: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-nav-link {
+    transition: background 100ms ease, color 100ms ease;
+  }
+}
+
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    border-bottom: var(--border-hairline);
+    padding-bottom: 6px;
+  }
+
+  .settings-nav-link {
+    white-space: nowrap;
+  }
+}

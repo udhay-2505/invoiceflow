@@ -15,6 +15,7 @@ import { PartyPicker } from '../invoices/InvoiceForm'
 import { LineItemsEditor } from '../invoices/LineItemsEditor'
 import { emptyRow, lineErrorsFromApi, rowsFromLines, validateRows, type LineRow } from '../invoices/lineRows'
 import { EstimateStatusBadge } from './components'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 interface HeaderValues {
   party_id: string | null
@@ -124,7 +125,7 @@ function EstimateForm({ estimate }: { estimate: Estimate | null }) {
       }
     })
 
-  const sendLabel = estimate?.status === 'sent' ? 'Save and resend' : 'Save and Send'
+  const sendLabel = estimate?.status === 'sent' ? 'Save and resend' : 'Save and send'
 
   return (
     <form className="form-card manual-invoice" onSubmit={(e) => e.preventDefault()} noValidate>
@@ -240,7 +241,7 @@ function EstimateForm({ estimate }: { estimate: Estimate | null }) {
           Cancel
         </button>
         <button type="button" className="btn-secondary" onClick={submit(false)} disabled={busy !== null}>
-          {busy === 'draft' ? 'Saving…' : estimate ? 'Save changes' : 'Save as Draft'}
+          {busy === 'draft' ? 'Saving…' : estimate ? 'Save changes' : 'Save as draft'}
         </button>
         <button type="button" className="btn-primary" onClick={submit(true)} disabled={busy !== null}>
           {busy === 'send' ? 'Sending…' : sendLabel}
@@ -257,7 +258,7 @@ export default function EstimateFormPage() {
   // New estimates take their default tax rate from settings: wait for them.
   const settingsPending = useWorkspaceSettings().isPending
 
-  if ((id && isPending) || settingsPending) return <p className="muted">Loading…</p>
+  if ((id && isPending) || settingsPending) return <PageSkeleton variant="form" />
   if (id && isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const locked = estimate && (estimate.status === 'converted' || estimate.status === 'accepted' || estimate.status === 'rejected')

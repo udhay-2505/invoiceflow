@@ -180,7 +180,7 @@ function ScenarioPanel({
               disabled={running || selected.length === 0}
               onClick={() => onRun(delay, selected)}
             >
-              {running ? 'Running…' : 'Run Scenario'}
+              {running ? 'Running…' : 'Run scenario'}
             </button>
             {active && (
               <button
@@ -211,17 +211,17 @@ function SummaryTiles({ forecast, scenario }: { forecast: CashForecast; scenario
   return (
     <div className="stat-row forecast-tiles">
       <div className="stat-card">
-        <div className="stat-label">Projected Inflows</div>
+        <div className="stat-label">Projected inflows</div>
         <div className="stat-value">{formatINR(s.total_projected_inflows_paise)}</div>
         <div className="stat-hint">Invoices due + recurring income</div>
       </div>
       <div className="stat-card">
-        <div className="stat-label">Projected Outflows</div>
+        <div className="stat-label">Projected outflows</div>
         <div className="stat-value">{formatINR(s.total_projected_outflows_paise)}</div>
         <div className="stat-hint">Bills due + recurring costs</div>
       </div>
       <div className={`stat-card${s.minimum_balance_paise < 0 ? ' stat-card-bad' : ''}`}>
-        <div className="stat-label">Minimum Balance</div>
+        <div className="stat-label">Minimum balance</div>
         <div className="stat-value">{formatINR(s.minimum_balance_paise)}</div>
         <div className="stat-hint">
           {s.cash_positive_throughout ? 'Stays at or above zero' : '⚠ Goes below zero'}
@@ -229,7 +229,7 @@ function SummaryTiles({ forecast, scenario }: { forecast: CashForecast; scenario
         </div>
       </div>
       <div className="stat-card">
-        <div className="stat-label">Min Balance Date</div>
+        <div className="stat-label">Min balance date</div>
         <div className="stat-value">{formatDate(s.minimum_balance_date)}</div>
         <div className="stat-hint">{sc ? `Scenario: ${formatDate(sc.minimum_balance_date)}` : 'Lowest point in the window'}</div>
       </div>

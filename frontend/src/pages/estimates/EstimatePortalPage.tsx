@@ -5,6 +5,7 @@ import { errorCode, errorMessage } from '../../api/client'
 import { usePortalEstimate, useRespondToEstimate } from '../../hooks/useEstimates'
 import { formatDate } from '../../utils/dates'
 import { EstimateLinesTable, EstimateStatusBadge } from './components'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const BANNERS = {
   accepted: { tone: 'success', text: 'You have accepted this estimate. Thank you!' },
@@ -23,7 +24,7 @@ export default function EstimatePortalPage() {
   if (isPending) {
     return (
       <main className="portal-page">
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="form" />
       </main>
     )
   }

@@ -14,7 +14,7 @@ import type {
   CustomFieldFormat,
   CustomFieldType,
 } from '../../types/api'
-import { SettingsTabs } from './SettingsTabs'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const TYPE_LABELS: Record<CustomFieldType, string> = {
   text: 'Text',
@@ -244,14 +244,13 @@ export default function CustomFieldsPage() {
     if (ok) deleteField.mutate(d.id)
   }
 
-  if (isPending) return <p className="muted">Loading…</p>
+  if (isPending) return <PageSkeleton variant="form" />
   if (isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const nextSortOrder = definitions.reduce((max, d) => Math.max(max, d.sort_order + 1), 0)
 
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Custom party fields</h1>

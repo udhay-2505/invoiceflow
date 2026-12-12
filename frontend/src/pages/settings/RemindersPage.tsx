@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { errorMessage } from '../../api/client'
 import { useUpdateSettings, useWorkspaceSettings } from '../../hooks/useSettings'
-import { SettingsTabs } from './SettingsTabs'
 import { applySettingsErrors } from './useSettingsForm'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 // Kept as a raw string so the Windows path's backslashes stay literal.
 const WINDOWS_TASK = String.raw`schtasks /Create /SC DAILY /ST 08:00 /TN "InvoiceFlow reminders" /TR "C:\path\to\invoiceflow\venv\Scripts\python.exe C:\path\to\invoiceflow\backend\manage.py send_reminders"`
@@ -94,7 +94,6 @@ export default function RemindersPage() {
   const { data: settings, isPending, isError, error } = useWorkspaceSettings()
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Reminders</h1>
@@ -102,7 +101,7 @@ export default function RemindersPage() {
         </div>
       </div>
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="form" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (

@@ -213,3 +213,143 @@
   background: var(--badge-paid-bg);
   color: var(--badge-paid-text);
 }
+
+/* Legacy badge modifiers mapped onto the Phase 18 badge colours */
+.badge.status-paid,
+.badge.badge-active {
+  background: var(--badge-paid-bg);
+  color: var(--badge-paid-text);
+  border-color: var(--badge-paid-border);
+}
+
+.badge.status-partially_paid,
+.badge.status-pending {
+  background: var(--badge-partial-bg);
+  color: var(--badge-partial-text);
+  border-color: var(--badge-partial-border);
+}
+
+.badge.status-unpaid,
+.badge.badge-archived,
+.badge.badge-other {
+  background: var(--badge-unpaid-bg);
+  color: var(--badge-unpaid-text);
+  border-color: var(--badge-unpaid-border);
+}
+
+.badge.status-overdue {
+  background: var(--badge-overdue-bg);
+  color: var(--badge-overdue-text);
+  border-color: var(--badge-overdue-border);
+}
+
+.badge.status-overpaid,
+.badge.badge-customer {
+  background: var(--badge-overpaid-bg);
+  color: var(--badge-overpaid-text);
+  border-color: var(--badge-overpaid-border);
+}
+
+.badge.badge-billable,
+.badge.badge-supplier,
+.badge.badge-both {
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
+  border-color: #c9dbef;
+}
+
+.badge.badge-large {
+  padding: 3px 9px;
+  font-size: var(--text-label);
+}
+
+/* Destructive buttons: red outline, never filled */
+.btn-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 7px 14px;
+  border: 0.5px solid var(--color-danger);
+  border-radius: var(--radius-button);
+  background: var(--color-bg-surface);
+  color: var(--color-danger);
+  font-family: inherit;
+  font-size: var(--text-button);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.btn-delete:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+}
+
+.btn-small,
+.btn-secondary.btn-small,
+.btn-delete.btn-small,
+.btn-primary.btn-small {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: var(--text-label);
+}
+
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.btn-icon:hover {
+  background: var(--color-bg-muted);
+}
+
+/* Auth pages: white card on the light-grey page */
+.auth-page {
+  background: var(--color-bg-page);
+}
+
+.auth-card {
+  max-width: 400px;
+  padding: 32px;
+  background: var(--color-bg-surface);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+
+.auth-card h1 {
+  font-size: 20px;
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+}
+
+.auth-card .btn-primary {
+  width: 100%;
+  justify-content: center;
+}
+
+.auth-switch,
+.auth-intro {
+  color: var(--color-text-secondary);
+  font-size: var(--text-label);
+}
+
+/* Public portal pages */
+.portal-page {
+  background: var(--color-bg-page);
+}
+
+.portal-card {
+  background: var(--color-bg-surface);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}

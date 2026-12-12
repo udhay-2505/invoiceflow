@@ -5,8 +5,8 @@ import { errorMessage } from '../../api/client'
 import { useDeleteLogo, useUpdateSettings, useUploadLogo, useWorkspaceSettings } from '../../hooks/useSettings'
 import type { ApiErrorBody, WorkspaceSettings } from '../../types/api'
 import { maxLength, validateEmail, validateGstin, validatePan, validatePhone } from '../../utils/validators'
-import { SettingsTabs } from './SettingsTabs'
 import { applySettingsErrors } from './useSettingsForm'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024
 const LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -220,7 +220,6 @@ export default function CompanyProfilePage() {
   const { data: settings, isPending, isError, error } = useWorkspaceSettings()
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Company profile</h1>
@@ -228,7 +227,7 @@ export default function CompanyProfilePage() {
         </div>
       </div>
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="form" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (

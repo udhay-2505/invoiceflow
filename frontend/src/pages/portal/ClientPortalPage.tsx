@@ -5,6 +5,7 @@ import { useClientPortal } from '../../hooks/useParties'
 import { formatDate } from '../../utils/dates'
 import { formatAmount } from '../invoices/format'
 import { PortalBrand, PortalContactFooter, PortalStatusBadge } from './components'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 /** /client-portal/:token — every invoice the sender issued to this client (no app shell). */
 export default function ClientPortalPage() {
@@ -14,7 +15,7 @@ export default function ClientPortalPage() {
   if (isPending) {
     return (
       <main className="portal-page">
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="table" />
       </main>
     )
   }
@@ -46,11 +47,11 @@ export default function ClientPortalPage() {
 
         <section className="portal-stats" aria-label="Account summary">
           <div className="portal-stat">
-            <span>Total Invoiced</span>
+            <span>Total invoiced</span>
             <strong>{money(summary.total_invoiced)}</strong>
           </div>
           <div className="portal-stat">
-            <span>Total Paid</span>
+            <span>Total paid</span>
             <strong>{money(summary.total_paid)}</strong>
           </div>
           <div className={`portal-stat${summary.outstanding !== '0.00' ? ' portal-stat-due' : ''}`}>

@@ -10,6 +10,7 @@ import { formatINR } from '../../utils/money'
 import { GoalBar } from './GoalBar'
 import { GoalForm } from './GoalForm'
 import { GOAL_STATUS, GOAL_TYPE_LABELS, goalProgressText } from './goalLabels'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 function GoalCard({ goal, canEdit, onEdit }: { goal: FinancialGoal; canEdit: boolean; onEdit: () => void }) {
   const remove = useDeleteGoal()
@@ -76,12 +77,12 @@ export function GoalsTab() {
         <p className="muted small">Progress updates live from your invoices and payments.</p>
         {canEdit && (
           <button type="button" className="btn-primary" onClick={() => setEditing('new')}>
-            Add Goal
+            Add goal
           </button>
         )}
       </div>
       {query.isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="table" />
       ) : query.isError ? (
         <p className="form-error">{errorMessage(query.error)}</p>
       ) : query.data.length === 0 ? (

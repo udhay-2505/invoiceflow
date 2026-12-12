@@ -536,3 +536,28 @@ input[type='radio'] {
 .field .input-prefix > input[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
+
+/* Wide tables scroll sideways on small screens instead of clipping */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+  .table-wrap > table {
+    min-width: 560px;
+  }
+}
+
+/* A list refetching in the background dims slightly instead of flashing a skeleton */
+.is-refreshing {
+  opacity: 0.7;
+}
+
+/* Health grades on the Phase 18 palette: green, navy, amber, red */
+:root {
+  --health-a: var(--chart-success);
+  --health-b: var(--chart-primary);
+  --health-c: #d97706;
+  --health-d: var(--chart-danger);
+}

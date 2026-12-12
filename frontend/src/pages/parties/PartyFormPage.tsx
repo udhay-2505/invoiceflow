@@ -24,6 +24,7 @@ import {
   validatePhone,
 } from '../../utils/validators'
 import { PARTY_TYPE_LABELS } from './labels'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 interface FormValues {
   type: PartyType
@@ -233,7 +234,7 @@ export default function PartyFormPage() {
     if (!applied) setFormError(errorMessage(error))
   }
 
-  if (isEdit && partyQuery.isPending) return <p className="muted">Loading…</p>
+  if (isEdit && partyQuery.isPending) return <PageSkeleton variant="form" />
   if (isEdit && partyQuery.isError)
     return <p className="form-error">{errorMessage(partyQuery.error)}</p>
 

@@ -9,6 +9,9 @@ import { applyFieldErrors } from '../../utils/formErrors'
 import { bpsToPercent, GST_RATES_BPS } from '../../utils/lineItems'
 import { maxLength, validateAmount } from '../../utils/validators'
 import { formatAmount } from '../invoices/format'
+import { Package, Search } from 'lucide-react'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { SkeletonTable } from '../../components/ui/Skeleton'
 
 const PAGE_SIZE = 50
 const UNITS = ['pcs', 'kg', 'hr', 'day', 'month', 'l', 'm', 'sqft']
@@ -223,13 +226,26 @@ export default function ItemsPage() {
       {setActive.error && <p className="form-error">{errorMessage(setActive.error)}</p>}
 
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <SkeletonTable rows={6} columns={5} label="Loading items" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : items.length === 0 ? (
-        <p className="empty-state">
-          {term ? 'No items match your search.' : 'No items yet. Add the products and services you sell or buy.'}
-        </p>
+        <div className="ui-card">
+          {term ? (
+            <EmptyState icon={Search} title="No items match your search" body="Try a different name or HSN / SAC code." />
+          ) : (
+            <EmptyState
+              icon={Package}
+              title="No items yet"
+              body="Add the products and services you sell or buy."
+              action={
+                <button type="button" className="btn-primary" onClick={() => setEditing('new')}>
+                  Add item
+                </button>
+              }
+            />
+          )}
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="table items-table">

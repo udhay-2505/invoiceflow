@@ -11,6 +11,7 @@ import { formatDate } from '../../utils/dates'
 import { formatAmount } from '../invoices/format'
 import { formatFileSize, METHOD_LABELS } from './constants'
 import { ExpenseFormModal } from './ExpenseFormModal'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const MAX_BYTES = 10 * 1024 * 1024
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp'
@@ -89,7 +90,7 @@ export default function ExpenseDetailPage() {
   } | null>(null)
   const dismiss = useCallback(() => setNotice(null), [])
 
-  if (isPending) return <p className="muted">Loading…</p>
+  if (isPending) return <PageSkeleton variant="detail" />
   if (isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const money = (amount: string) => formatAmount(amount, expense.currency)

@@ -1,13 +1,21 @@
+import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import type { EstimateStatus, InvoiceLineItem } from '../../types/api'
 import { bpsToPercent } from '../../utils/lineItems'
 import { formatAmount } from '../invoices/format'
 import { ESTIMATE_STATUS_LABELS } from './labels'
 
+const ESTIMATE_TONES: Record<EstimateStatus, BadgeTone> = {
+  draft: 'neutral',
+  sent: 'info',
+  accepted: 'success',
+  rejected: 'danger',
+  expired: 'warning',
+  converted: 'accent',
+}
+
 /** Colour + text label (never colour alone). */
-export function EstimateStatusBadge({ status, large = false }: { status: EstimateStatus; large?: boolean }) {
-  return (
-    <span className={`badge est-${status}${large ? ' badge-large' : ''}`}>{ESTIMATE_STATUS_LABELS[status]}</span>
-  )
+export function EstimateStatusBadge({ status }: { status: EstimateStatus; large?: boolean }) {
+  return <Badge tone={ESTIMATE_TONES[status]}>{ESTIMATE_STATUS_LABELS[status]}</Badge>
 }
 
 type DisplayLine = Pick<

@@ -1,6 +1,6 @@
 import { errorMessage } from '../../api/client'
 import { useWorkspaceSettings } from '../../hooks/useSettings'
-import { SettingsTabs } from './SettingsTabs'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 /**
  * Settings → Online Payments (Phase 14). Read-only: Razorpay is switched on in the
@@ -10,15 +10,14 @@ export default function OnlinePaymentsPage() {
   const { data: settings, isPending, isError, error } = useWorkspaceSettings()
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
-          <h1>Online Payments</h1>
+          <h1>Online payments</h1>
           <p className="muted">Let clients pay invoices online with Razorpay from the invoice link you send them.</p>
         </div>
       </div>
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="form" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (
@@ -42,7 +41,7 @@ export default function OnlinePaymentsPage() {
                 </small>
               </label>
               <p className="muted small">
-                Clients see a <strong>Pay Now</strong> button on unpaid receivable invoices in INR. Payments are
+                Clients see a <strong>Pay now</strong> button on unpaid receivable invoices in INR. Payments are
                 recorded automatically when Razorpay confirms them.
               </p>
             </>

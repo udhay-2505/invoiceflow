@@ -13,7 +13,7 @@ import {
 } from '../../hooks/useTeam'
 import type { InvitationSendResult, TeamMember, WorkspaceRole } from '../../types/api'
 import { formatDate } from '../../utils/dates'
-import { SettingsTabs } from './SettingsTabs'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
 const ROLE_HELP = 'Admins can do everything except manage the team. Members can only view.'
@@ -76,7 +76,7 @@ function InviteForm({ onResult }: { onResult: (result: InvitationSendResult) => 
           </select>
         </label>
         <button type="submit" className="btn-primary" disabled={invite.isPending}>
-          {invite.isPending ? 'Sending…' : 'Send Invite'}
+          {invite.isPending ? 'Sending…' : 'Send invite'}
         </button>
       </div>
       {problem && (
@@ -190,7 +190,6 @@ export default function TeamPage() {
 
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Team</h1>
@@ -198,7 +197,7 @@ export default function TeamPage() {
         </div>
       </div>
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="table" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (

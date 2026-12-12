@@ -1,0 +1,40 @@
+/* Phase 18 reports: flat report tabs, small period presets, white chart cards. */
+.flat-tabs.report-tabs {
+  margin-bottom: var(--space-4);
+}
+
+.flat-tabs.report-tabs > button {
+  opacity: 1;
+  padding: 8px 2px 10px;
+  font-size: 13px;
+}
+
+.flat-tabs.report-tabs > button.active,
+.flat-tabs.report-tabs > button[aria-selected='true'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.report-controls {
+  margin-bottom: var(--space-3);
+}
+
+.report-presets > button.active {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: var(--weight-medium);
+}
+
+.report-custom-dates {
+  font-size: var(--text-label);
+  color: var(--color-text-secondary);
+}
+
+.report-body .chart-card,
+.report-body > section,
+.report-charts > section {
+  background: var(--color-bg-surface);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}

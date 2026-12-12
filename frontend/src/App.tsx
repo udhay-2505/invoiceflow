@@ -4,6 +4,7 @@ import { fetchCsrf } from './api/auth'
 import { errorMessage } from './api/client'
 import { AppLayout } from './components/layout/AppLayout'
 import { ProtectedRoute } from './components/shared/ProtectedRoute'
+import { SettingsLayout } from './pages/settings/SettingsLayout'
 import { useHealth } from './hooks/useHealth'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
@@ -95,15 +96,17 @@ export default function App() {
             <Route path="/items" element={<ItemsPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/consultant" element={<ConsultantPage />} />
-            <Route path="/settings" element={<CompanyProfilePage />} />
-            <Route path="/settings/invoice-defaults" element={<InvoiceDefaultsPage />} />
-            <Route path="/settings/tax-rates" element={<TaxRatesPage />} />
-            <Route path="/settings/reminders" element={<RemindersPage />} />
-            <Route path="/settings/cash-flow" element={<CashFlowSettingsPage />} />
-            <Route path="/settings/custom-fields" element={<CustomFieldsPage />} />
-            <Route path="/settings/online-payments" element={<OnlinePaymentsPage />} />
-            <Route path="/settings/team" element={<TeamPage />} />
-            <Route path="/audit-log" element={<AuditLogPage />} />
+            <Route element={<SettingsLayout />}>
+              <Route path="/settings" element={<CompanyProfilePage />} />
+              <Route path="/settings/invoice-defaults" element={<InvoiceDefaultsPage />} />
+              <Route path="/settings/tax-rates" element={<TaxRatesPage />} />
+              <Route path="/settings/reminders" element={<RemindersPage />} />
+              <Route path="/settings/cash-flow" element={<CashFlowSettingsPage />} />
+              <Route path="/settings/custom-fields" element={<CustomFieldsPage />} />
+              <Route path="/settings/online-payments" element={<OnlinePaymentsPage />} />
+              <Route path="/settings/team" element={<TeamPage />} />
+              <Route path="/audit-log" element={<AuditLogPage />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

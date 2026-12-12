@@ -9,6 +9,9 @@ import { formatDate } from '../../utils/dates'
 import { formatAmount } from '../invoices/format'
 import { CATEGORIES, CATEGORY_LABELS, METHODS, METHOD_LABELS } from './constants'
 import { ExpenseFormModal } from './ExpenseFormModal'
+import { Receipt, Search } from 'lucide-react'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { SkeletonTable } from '../../components/ui/Skeleton'
 
 const PAGE_SIZE = 20
 const SORTS: {
@@ -72,7 +75,7 @@ export default function ExpenseListPage() {
         </div>
         {canEdit && (
           <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
-            Add Expense
+            Add expense
           </button>
         )}
       </div>
@@ -170,18 +173,24 @@ export default function ExpenseListPage() {
       {isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : isPending ? (
-        <p className="muted">Loading…</p>
+        <SkeletonTable rows={6} columns={6} label="Loading expenses" />
       ) : data.data.length === 0 ? (
-        <div className="empty-state">
-          <p>{filtered ? 'No expenses match these filters.' : 'No expenses yet.'}</p>
-          {!filtered && canEdit && (
-            <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
-              Add your first expense
-            </button>
-          )}
+        <div className="ui-card">
+          <EmptyState
+            icon={filtered ? Search : Receipt}
+            title={filtered ? 'No expenses match these filters' : 'No expenses yet'}
+            body={filtered ? 'Try a different category, date or search.' : 'Record bills, purchases and running costs to track spending.'}
+            action={
+              !filtered && canEdit ? (
+                <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
+                  Add expense
+                </button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
-        <div className="table-wrap" aria-busy={isFetching}>
+        <div className={`table-wrap${isFetching ? ' is-refreshing' : ''}`} aria-busy={isFetching}>
           <table className="table table-clickable expense-table">
             <thead>
               <tr>

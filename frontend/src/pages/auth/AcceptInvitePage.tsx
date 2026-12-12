@@ -7,6 +7,7 @@ import { acceptInvitation } from '../../api/team'
 import { ME_KEY, useMe } from '../../hooks/useAuth'
 import { useInvitation } from '../../hooks/useTeam'
 import type { ApiErrorBody } from '../../types/api'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const ROLE_LABELS = { admin: 'an Admin', member: 'a Member (view only)' } as const
 
@@ -52,7 +53,7 @@ export default function AcceptInvitePage() {
   if (invitation.isPending || me.isPending) {
     return (
       <main className="auth-page">
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="form" />
       </main>
     )
   }

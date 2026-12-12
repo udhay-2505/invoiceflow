@@ -2,9 +2,9 @@ import type { HealthDimension, HealthGrade, InsightLevel, RiskFlag } from '../..
 
 export const DIMENSIONS: { key: HealthDimension; label: string; scoreKey: `${HealthDimension}_score` }[] = [
   { key: 'receivables', label: 'Receivables', scoreKey: 'receivables_score' },
-  { key: 'revenue_stability', label: 'Revenue Stability', scoreKey: 'revenue_stability_score' },
+  { key: 'revenue_stability', label: 'Revenue stability', scoreKey: 'revenue_stability_score' },
   { key: 'client_diversification', label: 'Diversification', scoreKey: 'client_diversification_score' },
-  { key: 'payment_behaviour', label: 'Payment Behaviour', scoreKey: 'payment_behaviour_score' },
+  { key: 'payment_behaviour', label: 'Payment behaviour', scoreKey: 'payment_behaviour_score' },
   { key: 'growth_trajectory', label: 'Growth', scoreKey: 'growth_trajectory_score' },
 ]
 

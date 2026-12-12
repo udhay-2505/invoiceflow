@@ -650,3 +650,42 @@ dialog.ui-modal-wide {
 .swatch-out {
   background: var(--chart-secondary);
 }
+
+.ui-skeleton-lines,
+.ui-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ui-skeleton-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 720px;
+}
+
+.ui-skeleton-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ui-skeleton-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-cards);
+}
+
+.ui-skeleton-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+  gap: var(--gap-cards);
+}
+
+@media (max-width: 1024px) {
+  .ui-skeleton-detail,
+  .ui-skeleton-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

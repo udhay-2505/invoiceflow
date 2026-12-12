@@ -4,6 +4,7 @@ import { downloadInvoicePdf } from '../../api/exports'
 import { INVOICES_KEY, useInvoiceEmailLog, useSendInvoice } from '../../hooks/useInvoices'
 import type { Invoice } from '../../types/api'
 import { SendEmailButton } from './SendEmailButton'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const REMINDER_LABELS = { due_soon: 'Reminder (due soon)', due_today: 'Reminder (due today)', overdue: 'Reminder (overdue)' }
 
@@ -41,7 +42,7 @@ export function EmailHistory({ invoice }: { invoice: Invoice }) {
     <section className="card card-wide" aria-labelledby="email-history-heading">
       <h2 id="email-history-heading">Email history</h2>
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="lines" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : entries.length === 0 ? (

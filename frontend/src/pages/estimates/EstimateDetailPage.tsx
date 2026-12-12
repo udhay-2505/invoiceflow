@@ -16,6 +16,7 @@ import { formatDate } from '../../utils/dates'
 import { SendEmailButton } from '../invoices/SendEmailButton'
 import { EstimateLinesTable, EstimateStatusBadge } from './components'
 import { CAN } from './labels'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
   const empty = value === null || value === undefined || value === '' || value === '—'
@@ -45,7 +46,7 @@ export default function EstimateDetailPage() {
   const [toast, setToast] = useState<string | null>(null)
   const dismissToast = useCallback(() => setToast(null), [])
 
-  if (isPending) return <p className="muted">Loading…</p>
+  if (isPending) return <PageSkeleton variant="detail" />
   if (isError) return <p className="form-error">{errorMessage(error)}</p>
 
   const status = estimate.status
@@ -130,7 +131,7 @@ export default function EstimateDetailPage() {
               disabled={busy}
               onClick={() => run(() => mark.mutateAsync({ id: estimate.id, outcome: 'accepted' }), 'Marked as accepted.')}
             >
-              Mark Accepted
+              Mark accepted
             </button>
           )}
           {CAN.reject(status) && (
@@ -140,12 +141,12 @@ export default function EstimateDetailPage() {
               disabled={busy}
               onClick={() => run(() => mark.mutateAsync({ id: estimate.id, outcome: 'rejected' }), 'Marked as rejected.')}
             >
-              Mark Rejected
+              Mark rejected
             </button>
           )}
           {CAN.convert(status) && (
             <button type="button" className="btn-primary" disabled={busy} onClick={() => setConfirm('convert')}>
-              Convert to Invoice
+              Convert to invoice
             </button>
           )}
           {status === 'converted' && estimate.converted_invoice && (
@@ -249,7 +250,7 @@ export default function EstimateDetailPage() {
       </div>
 
       {confirm === 'convert' && (
-        <Modal title="Convert to Invoice?" onClose={() => setConfirm(null)} closeDisabled={busy}>
+        <Modal title="Convert to invoice?" onClose={() => setConfirm(null)} closeDisabled={busy}>
           <p>
             This creates a confirmed receivable invoice dated today from this estimate's line items. The estimate
             can't be edited afterwards.

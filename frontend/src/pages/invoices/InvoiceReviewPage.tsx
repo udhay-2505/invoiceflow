@@ -12,6 +12,7 @@ import {
 } from '../../hooks/useInvoices'
 import { DocumentViewer } from './components'
 import { InvoiceForm } from './InvoiceForm'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 /**
  * Review a pending invoice: document on the left, AI-prefilled form on the right.
@@ -43,7 +44,7 @@ export default function InvoiceReviewPage() {
     }
   }, [needsExtraction, extract])
 
-  if (invoiceQuery.isPending) return <p className="muted">Loading…</p>
+  if (invoiceQuery.isPending) return <PageSkeleton variant="detail" />
   if (invoiceQuery.isError) return <p className="form-error">{errorMessage(invoiceQuery.error)}</p>
   if (!invoice) return null
   // Confirmed invoices are edited from their detail page.
@@ -147,7 +148,7 @@ export default function InvoiceReviewPage() {
               <span className="muted small">This usually takes a few seconds.</span>
             </div>
           ) : extractionQuery.isPending ? (
-            <p className="muted">Loading…</p>
+            <PageSkeleton variant="lines" />
           ) : (
             <InvoiceForm
               // Remount on each extraction so the form shows the newly filled values.

@@ -4,7 +4,7 @@ import { errorMessage } from '../../api/client'
 import { useMe } from '../../hooks/useAuth'
 import { useAuditLog } from '../../hooks/useAuditLog'
 import type { AuditLogEntry } from '../../types/api'
-import { SettingsTabs } from './SettingsTabs'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 const ENTITY_TYPES: Record<string, string> = {
   invoice: 'Invoice',
@@ -106,7 +106,6 @@ export default function AuditLogPage() {
 
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Audit log</h1>
@@ -161,7 +160,7 @@ export default function AuditLogPage() {
       </div>
 
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="table" />
       ) : isError ? (
         <p className="form-error">
           {errorMessage(error)}{' '}

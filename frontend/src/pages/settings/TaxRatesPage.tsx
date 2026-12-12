@@ -5,7 +5,7 @@ import { useDeleteTaxRate, useSaveTaxRate, useTaxRates, useUpdateTaxRate } from 
 import type { TaxRate } from '../../types/api'
 import { applyFieldErrors } from '../../utils/formErrors'
 import { bpsToPercent, percentToBps } from '../../utils/lineItems'
-import { SettingsTabs } from './SettingsTabs'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 interface RateValues {
   name: string
@@ -91,7 +91,6 @@ export default function TaxRatesPage() {
 
   return (
     <>
-      <SettingsTabs />
       <div className="page-header">
         <div>
           <h1>Tax rates</h1>
@@ -99,7 +98,7 @@ export default function TaxRatesPage() {
         </div>
         {editing === null && (
           <button type="button" className="btn-primary" onClick={() => setEditing('new')}>
-            Add Tax Rate
+            Add tax rate
           </button>
         )}
       </div>
@@ -110,7 +109,7 @@ export default function TaxRatesPage() {
         </p>
       )}
       {isPending ? (
-        <p className="muted">Loading…</p>
+        <PageSkeleton variant="table" />
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (

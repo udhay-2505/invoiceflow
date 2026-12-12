@@ -21,6 +21,7 @@ import {
 } from 'recharts'
 import type { AgingBucket } from '../../types/reports'
 import { formatINR } from '../../utils/money'
+import { AXIS_TICK, useMountAnimation } from '../../components/charts/chartKit'
 import { AGING_COLORS, type MonthRow, type Series } from './chartTheme'
 
 const COMPACT = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 })
@@ -72,6 +73,7 @@ export function MonthBars({
   emptyText: string
 }) {
   const [showTable, setShowTable] = useState(false)
+  const animation = useMountAnimation()
   const totals = series.map((s) => rows.reduce((sum, r) => sum + Number(r[s.key]), 0))
   const empty = totals.every((t) => t === 0)
   const id = `chart-${title.replace(/\W+/g, '-').toLowerCase()}`
@@ -139,7 +141,7 @@ export function MonthBars({
                 dataKey="label"
                 tickLine={false}
                 axisLine={{ stroke: 'var(--chart-grid)' }}
-                tick={{ fill: 'var(--chart-text)', fontSize: 12 }}
+                tick={AXIS_TICK}
                 interval="preserveStartEnd"
                 minTickGap={8}
               />
@@ -147,7 +149,7 @@ export function MonthBars({
                 tickFormatter={axisINR}
                 tickLine={false}
                 axisLine={false}
-                tick={{ fill: 'var(--chart-text)', fontSize: 12 }}
+                tick={AXIS_TICK}
                 width={60}
                 allowDecimals={false}
               />
@@ -164,7 +166,7 @@ export function MonthBars({
                   fill={s.color}
                   radius={[4, 4, 0, 0]}
                   maxBarSize={28}
-                  isAnimationActive={false}
+                  {...animation}
                 />
               ))}
             </BarChart>

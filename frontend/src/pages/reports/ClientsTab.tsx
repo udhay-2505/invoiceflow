@@ -6,6 +6,7 @@ import { useClientRankings } from '../../hooks/useIntelligence'
 import { formatDate } from '../../utils/dates'
 import { formatINR } from '../../utils/money'
 import { RiskFlagBadges } from './RiskFlagBadges'
+import { PageSkeleton } from '../../components/ui/Skeleton'
 
 function days(value: number | null): string {
   return value === null ? '—' : `${value.toLocaleString('en-IN', { maximumFractionDigits: 1 })} days`
@@ -43,7 +44,7 @@ function Section({
 
 export function ClientsTab() {
   const query = useClientRankings()
-  if (query.isPending) return <p className="muted">Loading…</p>
+  if (query.isPending) return <PageSkeleton variant="table" />
   if (query.isError) return <p className="form-error">{errorMessage(query.error)}</p>
   const r = query.data
   return (
@@ -59,7 +60,7 @@ export function ClientsTab() {
             <tr>
               <th className="num">Rank</th>
               <th>Name</th>
-              <th className="num">Lifetime Revenue</th>
+              <th className="num">Lifetime revenue</th>
               <th className="num">Invoices</th>
               <th className="num">Avg Days to Pay</th>
             </tr>
@@ -92,7 +93,7 @@ export function ClientsTab() {
               <th className="num">Rank</th>
               <th>Name</th>
               <th className="num">Avg Days to Pay</th>
-              <th className="num">Paid Invoices</th>
+              <th className="num">Paid invoices</th>
             </tr>
           </thead>
           <tbody>
@@ -121,7 +122,7 @@ export function ClientsTab() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Risk Flags</th>
+              <th>Risk flags</th>
               <th className="num">Overdue</th>
               <th className="num">Outstanding</th>
             </tr>
@@ -153,8 +154,8 @@ export function ClientsTab() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Last Invoice</th>
-              <th className="num">Lifetime Revenue</th>
+              <th>Last invoice</th>
+              <th className="num">Lifetime revenue</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>
@@ -189,7 +190,7 @@ export function ClientsTab() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>First Invoice Date</th>
+              <th>First invoice date</th>
               <th className="num">Total</th>
             </tr>
           </thead>

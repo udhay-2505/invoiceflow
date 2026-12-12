@@ -26,6 +26,11 @@ import { ForecastSection } from './ForecastSection'
 import { GoalsTab } from './GoalsTab'
 import { HealthTab } from './HealthTab'
 import { AgingDonut, MonthBars } from './ReportCharts'
+import { PageSkeleton } from '../../components/ui/Skeleton'
+import { CalendarRange } from 'lucide-react'
+import { Topbar } from '../../components/layout/Topbar'
+import { EmptyState } from '../../components/ui/EmptyState'
+import '../../styles/pages/reports.css'
 
 // --- periods (Indian fiscal year: 1 Apr – 31 Mar; GST quarters Apr–Jun, Jul–Sep, …) ---
 
@@ -41,13 +46,13 @@ type Preset =
 
 /** "This/Last FY" are Indian fiscal years (Apr–Mar); "This/Last Year" are calendar years. */
 const PRESETS: { value: Preset; label: string }[] = [
-  { value: 'this_month', label: 'This Month' },
-  { value: 'this_quarter', label: 'This Quarter' },
-  { value: 'last_quarter', label: 'Last Quarter' },
+  { value: 'this_month', label: 'This month' },
+  { value: 'this_quarter', label: 'This quarter' },
+  { value: 'last_quarter', label: 'Last quarter' },
   { value: 'this_fy', label: 'This FY' },
   { value: 'last_fy', label: 'Last FY' },
-  { value: 'this_year', label: 'This Year' },
-  { value: 'last_year', label: 'Last Year' },
+  { value: 'this_year', label: 'This year' },
+  { value: 'last_year', label: 'Last year' },
   { value: 'custom', label: 'Custom' },
 ]
 
@@ -113,13 +118,13 @@ type Tab =
 /** `report` is the exportable report behind a tab; tabs without one have no period or export. */
 const TABS: { value: Tab; label: string; report?: ReportSlug }[] = [
   { value: 'pl', label: 'P&L', report: 'pl' },
-  { value: 'cash-flow', label: 'Cash Flow', report: 'cash-flow' },
+  { value: 'cash-flow', label: 'Cash flow', report: 'cash-flow' },
   { value: 'receivables', label: 'Receivables', report: 'receivables-aging' },
   { value: 'payables', label: 'Payables', report: 'payables-aging' },
   { value: 'gst', label: 'GST', report: 'gst-summary' },
-  { value: 'party', label: 'Party Statement', report: 'party-statement' },
+  { value: 'party', label: 'Party statement', report: 'party-statement' },
   { value: 'estimates', label: 'Estimates', report: 'estimate-conversion' },
-  { value: 'health', label: 'Business Health' },
+  { value: 'health', label: 'Business health' },
   { value: 'clients', label: 'Clients' },
   { value: 'alerts', label: 'Alerts' },
   { value: 'goals', label: 'Goals' },
@@ -154,10 +159,10 @@ function Loading<T>({
   query: { data: T | undefined; isPending: boolean; isError: boolean; error: unknown; isFetching: boolean }
   children: (data: T) => ReactNode
 }) {
-  if (query.isPending) return <p className="muted">Loading…</p>
+  if (query.isPending) return <PageSkeleton variant="cards" />
   if (query.isError) return <p className="form-error">{errorMessage(query.error)}</p>
   if (query.data === undefined) return null
-  return <div style={{ opacity: query.isFetching ? 0.6 : 1 }}>{children(query.data)}</div>
+  return <div className={query.isFetching ? "is-refreshing" : undefined}>{children(query.data)}</div>
 }
 
 // --- P&L -------------------------------------------------------------------------------------
@@ -178,7 +183,7 @@ function PLTab({ range }: { range: Range }) {
             <Tile label="Revenue" paise={d.revenue.total_paise} hint={`${plural(d.revenue.invoice_count, 'invoice')} · ${formatINR(d.revenue.collected_paise)} collected`} />
             <Tile label="Costs" paise={d.costs.total_paise} hint={`${plural(d.costs.invoice_count, 'bill')} · ${formatINR(d.costs.paid_paise)} paid`} />
             <Tile
-              label={d.net_profit_paise >= 0 ? 'Net Profit' : 'Net Loss'}
+              label={d.net_profit_paise >= 0 ? 'Net profit' : 'Net loss'}
               paise={d.net_profit_paise}
               hint="Revenue − costs (by invoice date)"
               tone={d.net_profit_paise >= 0 ? 'good' : 'bad'}
@@ -617,16 +622,15 @@ export default function ReportsPage() {
 
   return (
     <>
-      <div className="page-header">
-        <div>
-          <h1>Reports</h1>
-          <p className="muted small">
-            {current.report
-              ? `${formatDate(range.date_from)} – ${formatDate(range.date_to)}${fyLabel ? ` · ${fyLabel}` : ''} · INR invoices only`
-              : 'As of today · all time · INR invoices only'}
-          </p>
-        </div>
-        {current.report && (
+      <Topbar
+        title="Reports"
+        subtitle={
+          current.report
+            ? `${formatDate(range.date_from)} – ${formatDate(range.date_to)}${fyLabel ? ` · ${fyLabel}` : ''} · INR invoices only`
+            : 'As of today · all time · INR invoices only'
+        }
+        actions={
+          current.report && (
           <div className="report-export">
             <button type="button" className="btn-secondary" disabled={exportDisabled} onClick={() => onExport('csv')}>
               {exporting === 'csv' ? 'Exporting…' : 'Export CSV'}
@@ -635,18 +639,20 @@ export default function ReportsPage() {
               {exporting === 'pdf' ? 'Exporting…' : 'Export PDF'}
             </button>
           </div>
-        )}
-      </div>
+          )
+        }
+      />
       {exportError && <p className="form-error">{exportError}</p>}
 
       {current.report && (
         <div className="report-controls">
-          <div className="segmented" role="group" aria-label="Period">
+          <div className="flat-tabs flat-tabs-sm report-presets" role="group" aria-label="Period">
             {PRESETS.map((p) => (
               <button
                 key={p.value}
                 type="button"
                 aria-pressed={preset === p.value}
+                className={preset === p.value ? 'active' : undefined}
                 onClick={() => {
                   if (p.value === 'custom' && preset !== 'custom') setCustom(range)
                   setPreset(p.value)
@@ -672,7 +678,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="settings-tabs report-tabs" role="tablist" aria-label="Report">
+      <div className="flat-tabs report-tabs" role="tablist" aria-label="Report">
         {TABS.map((t) => (
           <button
             key={t.value}
@@ -697,7 +703,7 @@ export default function ReportsPage() {
         ) : tab === 'goals' ? (
           <GoalsTab />
         ) : customInvalid ? (
-          <p className="empty-state">Pick a valid date range.</p>
+          <div className="ui-card"><EmptyState icon={CalendarRange} title="Pick a valid date range" body="The start date must be on or before the end date." /></div>
         ) : tab === 'pl' ? (
           <PLTab range={range} />
         ) : tab === 'cash-flow' ? (
