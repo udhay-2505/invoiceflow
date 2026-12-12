@@ -1,5 +1,5 @@
 [phases.setup]
-nixPkgs = ["python312", "nodejs_22", "file"]
+nixPkgs = ["python312", "nodejs_24", "file"]
 
 [phases.install]
 cmds = [
