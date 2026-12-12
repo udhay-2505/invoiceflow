@@ -1,0 +1,170 @@
+# In-App Disclaimers & Notices
+
+**Product:** InvoiceBook  
+**Last Updated:** December 12, 2026
+
+This file contains the exact text for every disclaimer, warning and notice
+to be shown within the InvoiceBook UI. Copy these verbatim into the frontend.
+
+---
+
+## 1. AI Invoice Extraction — Review Page
+
+Shown at the top of the invoice extraction review form, before the user confirms:
+
+> **⚠️ AI-extracted data may contain errors.**  
+> Review every field carefully before confirming. InvoiceBook is not responsible for errors in data you confirm without reviewing.
+
+---
+
+## 2. AI Business Consultant — Chat Panel Header
+
+Shown persistently in the AI consultant panel, below the title:
+
+> This assistant provides insights based on your InvoiceBook data. It is not a substitute for advice from a qualified Chartered Accountant, tax advisor or financial professional.
+
+---
+
+## 3. AI Business Consultant — Gemini Data Notice
+
+Shown once (dismissible, remembered in localStorage) the first time a user opens the AI consultant:
+
+> **Your data and Google Gemini**  
+> Questions you ask the AI consultant are processed by Google's Gemini API. A financial summary of your workspace — including amounts, invoice counts and party names — is sent with each question.  
+> This feature can be disabled by an administrator.  
+> [Learn more in our Privacy Policy]
+
+---
+
+## 4. GST Summary Report — Top of Page
+
+> **For reference only.** GST figures in this report are based on the invoice data you have entered and confirmed in InvoiceBook. Consult a qualified Chartered Accountant before filing GSTR returns. InvoiceBook does not verify the accuracy of GST calculations.
+
+---
+
+## 5. Financial Reports — General Header
+
+> InvoiceBook reports cover INR invoices only. Invoices in other currencies are excluded from ₹ totals. Report data is based on confirmed, non-archived invoices.
+
+---
+
+## 6. Cash Flow Forecast
+
+Shown at the top of the Cash Flow Forecast tab:
+
+> This forecast is based on upcoming invoice due dates and recurring cash items you have configured. Overdue invoices, invoices with no due date and non-INR payments are not included. This is a planning tool, not a guarantee of future cash position.
+
+---
+
+## 7. Razorpay Online Payments — Portal Page
+
+Shown when a client clicks "Pay Now" on the invoice portal:
+
+> Online payments are processed by **Razorpay**. InvoiceBook does not store your card, UPI or bank details. For payment support, contact us at the email on the invoice.
+
+---
+
+## 8. Razorpay Disabled — Portal Page
+
+Shown when online payments are not enabled for a workspace:
+
+> Online payments are not currently enabled for this business. Please contact them directly to arrange payment via bank transfer or UPI.
+
+---
+
+## 9. Invoice Portal Link — Share Modal (shown to workspace user)
+
+Shown when the user copies an invoice or estimate portal link:
+
+> **Anyone with this link can view this invoice.** The link expires in 30 days. Do not share it publicly.
+
+---
+
+## 10. Invite Team Member — Members Page
+
+Shown above the invite form:
+
+> Invited members will have access to all invoices, parties, payments and financial data in this workspace. Only invite people you trust.
+
+---
+
+## 11. Account Deletion — Settings Page
+
+Shown when the user initiates account deletion:
+
+> **This action is permanent and cannot be undone.**  
+> Deleting your account will permanently remove all your workspaces, invoices, documents, payment records and financial data. Data will be purged within 30 days.  
+> Some data may be retained as required by Indian law (GST, Income Tax records).  
+> [I understand, delete my account permanently]
+
+---
+
+## 12. Workspace Data Deletion — Settings Page
+
+Shown when an owner deletes a workspace (not the account):
+
+> **Deleting this workspace is permanent.**  
+> All invoices, parties, documents and financial data in this workspace will be permanently deleted. Members will lose access immediately.  
+> [I understand, delete this workspace]
+
+---
+
+## 13. Send Invoice — No SMTP Configured
+
+Shown as a toast when email is not configured:
+
+> Email is not configured. The PDF has been downloaded — please send it manually. [Set up email in Settings]
+
+---
+
+## 14. Reminder Opt-Out — Unsubscribe Page (seen by client)
+
+> You have been unsubscribed from payment reminders for invoices from **{Business Name}**. You may still receive invoices and estimates they send directly.  
+> To re-subscribe, contact {Business Name} directly.
+
+---
+
+## 15. Footer Copyright
+
+```
+© 2026 InvoiceBook. All Rights Reserved.
+InvoiceBook is not affiliated with the Government of India or the GST Council.
+Privacy Policy · Terms of Service · Security
+```
+
+---
+
+## 16. Login / Registration Page
+
+Below the sign-up form:
+
+> By creating an account, you agree to our [Terms of Service] and [Privacy Policy].
+
+---
+
+## 17. PDF Reports — Footer Line
+
+Printed at the bottom of every generated PDF (invoice, estimate, report):
+
+```
+Generated by InvoiceBook · invoicebook.in
+This document is generated from data entered by the user. InvoiceBook does not verify its accuracy.
+```
+
+---
+
+## 18. Audit Log — Page Header
+
+> The audit log records all actions taken in this workspace. Entries cannot be edited or deleted by anyone, including workspace administrators.
+
+---
+
+## 19. Subscription Lapsed — Banner
+
+Shown across the top of the app when subscription has lapsed:
+
+> Your InvoiceBook subscription has expired. Your data is safe. [Renew subscription] to continue using InvoiceBook. Data will be retained for 30 days.
+
+---
+
+*This file was last updated on December 12, 2026.*

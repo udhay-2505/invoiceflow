@@ -219,3 +219,58 @@ are always derived (`backend/utils/status.py`), never stored.
 
 See [`docs/REMAINING_ISSUES.md`](docs/REMAINING_ISSUES.md) for open bugs, gaps and design
 decisions worth revisiting.
+
+# Legal — InvoiceBook
+
+This folder contains all legal, compliance and security documents for InvoiceBook.
+
+---
+
+## Files
+
+| File | Purpose | Where it goes |
+|---|---|---|
+| `privacy-policy.md` | DPDP Act 2023-compliant privacy policy | `/privacy-policy` page |
+| `terms-of-service.md` | Full T&C for paid SaaS users | `/terms` page |
+| `security.md` | Security practices and responsible disclosure | `/security` page |
+| `disclaimers.md` | Every in-app disclaimer and notice, verbatim | Copy into frontend components |
+
+---
+
+## Before Publishing
+
+1. **Have these reviewed by a qualified Indian lawyer** — especially the T&C and Privacy Policy. These are well-drafted starting documents, not a substitute for legal advice.
+
+2. **Update the domain** — replace `invoicebook.in` everywhere once your domain is live.
+
+3. **Update your company details** — add your registered office address when you have one.
+
+4. **Update the Gemini disclosure** once you confirm you're on a paid API key.
+
+5. **Add your hosting provider name** to the Privacy Policy (Section 6, Hosting Provider row) and Security page.
+
+6. **Date** — update "Effective Date" and "Last Updated" when you publish.
+
+---
+
+## Things That Need a Lawyer
+
+- Jurisdiction clause (currently says "courts of India" — your lawyer may want to specify a city)
+- If you ever serve EU customers: GDPR addendum required
+- If you raise funding or bring on investors: T&C assignment clause needs review
+- Refund policy (7-day window is a business decision — confirm with your CA/lawyer)
+- Data retention periods (8 years for GST records is correct per Indian law — verify with CA)
+
+---
+
+## Annual Review
+
+Review and re-date all documents at least once a year, or whenever:
+- You add a new third-party service that handles user data
+- You change your pricing or refund policy
+- Indian law changes (DPDP Act rules are still being finalised)
+- You expand to serve international customers
+
+---
+
+*Last updated: December 12, 2026*
