@@ -1,6 +1,6 @@
 [phases.setup]
 nixPkgs = ["python312", "file"]
-aptPkgs = ["curl"]
+aptPkgs = ["curl", "libmagic1"]
 
 [phases.install]
 cmds = [
