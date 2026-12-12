@@ -26,6 +26,8 @@ backend/uploads/*
 # Django
 *.sqlite3
 staticfiles/
+# React build copied in by the Railway build step
+backend/frontend_dist/
 
 # Frontend
 node_modules/
