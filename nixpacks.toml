@@ -1,8 +1,12 @@
 [phases.setup]
-nixPkgs = ["python312", "nodejs_24", "file"]
+nixPkgs = ["python312", "file"]
+aptPkgs = ["curl"]
 
 [phases.install]
 cmds = [
+  "curl -fsSL https://deb.nodesource.com/setup_22.x | bash -",
+  "apt-get install -y nodejs",
+  "node --version",
   "cd frontend && npm install",
   "python3 -m venv /opt/venv",
   "/opt/venv/bin/pip install --upgrade pip",
