@@ -1,0 +1,117 @@
+/* Phase 18 design tokens: White & Silver. Every colour, radius and shadow in the app
+ * comes from here. Light theme only. */
+:root {
+  /* Surfaces */
+  --color-bg-page: #f4f5f7;
+  --color-bg-surface: #ffffff;
+  --color-bg-hover: #f9fafb;
+  --color-bg-muted: #f4f5f7;
+
+  /* Borders */
+  --color-border: #e1e4e8;
+  --color-border-strong: #c8cbd0;
+
+  /* Text */
+  --color-text-primary: #1c2128;
+  --color-text-secondary: #57606a;
+  --color-text-muted: #8c949e;
+  --color-text-disabled: #c8cbd0;
+
+  /* Accent: dark navy */
+  --color-accent: #0f4c81;
+  --color-accent-hover: #0a3b64;
+  --color-accent-light: #eef4fb;
+  --color-accent-text: #0f4c81;
+  --color-focus-ring: rgba(15, 76, 129, 0.1);
+
+  /* Semantic: use only for their purpose */
+  --color-success: #16a34a;
+  --color-success-bg: #f0fdf4;
+  --color-danger: #dc2626;
+  --color-danger-bg: #fef2f2;
+  --color-warning: #d97706;
+  --color-warning-bg: #fffbeb;
+  --color-info: #2563eb;
+  --color-info-bg: #eff6ff;
+  --color-neutral: #6b7280;
+  --color-neutral-bg: #f4f5f7;
+
+  /* Badge triplets (text / background / border) */
+  --badge-paid-text: #15803d;
+  --badge-paid-bg: #f0fdf4;
+  --badge-paid-border: #bbf7d0;
+  --badge-partial-text: #b45309;
+  --badge-partial-bg: #fffbeb;
+  --badge-partial-border: #fde68a;
+  --badge-unpaid-text: #6b7280;
+  --badge-unpaid-bg: #f4f5f7;
+  --badge-unpaid-border: #e1e4e8;
+  --badge-overdue-text: #dc2626;
+  --badge-overdue-bg: #fef2f2;
+  --badge-overdue-border: #fecaca;
+  --badge-overpaid-text: #1d4ed8;
+  --badge-overpaid-bg: #eff6ff;
+  --badge-overpaid-border: #bfdbfe;
+
+  /* Attention bar */
+  --attention-bg: #fffbeb;
+  --attention-border: #fde68a;
+  --attention-text: #92400e;
+
+  /* Charts */
+  --chart-primary: #0f4c81;
+  --chart-secondary: #93c5fd;
+  --chart-danger: #dc2626;
+  --chart-success: #16a34a;
+  --chart-grid: #f4f5f7;
+  --chart-axis: #8c949e;
+
+  /* Skeleton shimmer */
+  --skeleton-base: #f4f5f7;
+  --skeleton-shine: #e8eaed;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --text-page-title: 24px;
+  --text-topbar-title: 18px;
+  --text-card-title: 14px;
+  --text-body: 14px;
+  --text-button: 13px;
+  --text-label: 12px;
+  --text-caption: 11px;
+  --text-kpi: 28px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  /* Spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --gap-cards: 10px;
+  --gap-sections: 20px;
+  --page-pad-x: 24px;
+  --page-pad-y: 20px;
+  --row-height: 44px;
+
+  /* Radius */
+  --radius-card: 8px;
+  --radius-button: 6px;
+  --radius-input: 6px;
+  --radius-badge: 4px;
+
+  /* Borders and shadows: cards carry a border, never a shadow */
+  --border-hairline: 0.5px solid var(--color-border);
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.04);
+  --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.12);
+
+  /* Layout */
+  --sidebar-width: 220px;
+  --sidebar-collapsed: 56px;
+  --topbar-height: 56px;
+  --bottom-bar-height: 60px;
+}
