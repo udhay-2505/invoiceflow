@@ -1,6 +1,7 @@
 /** Floating AI Consultant button + slide-in panel on every signed-in page (Phase 17E).
  * Cmd/Ctrl+K toggles it; Esc closes it. The red badge counts suggestions specific to the
  * business's current state (cash shortfall, overdue invoices…) not seen yet. */
+import { Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useConsultantEnabled, useSuggestions } from '../../hooks/useConsultant'
@@ -50,17 +51,7 @@ export function ConsultantLauncher() {
           aria-label={`Open AI Business Consultant${unread ? ` (${unread} new suggestion${unread === 1 ? '' : 's'})` : ''}`}
           title="AI Business Consultant (Ctrl+K)"
         >
-          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
-            <path
-              d="M4.5 6.5h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9.5l-4 3.5v-3.5h-1a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-            <path d="M19.5 1.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor" />
-          </svg>
+          <Sparkles size={18} strokeWidth={1.75} aria-hidden="true" />
           {unread > 0 && (
             <span className="consultant-fab-badge" aria-hidden="true">
               {unread}

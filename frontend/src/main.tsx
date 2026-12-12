@@ -8,6 +8,7 @@ import './styles/tokens.css'
 import './index.css'
 import './styles/global.css'
 import './styles/ui.css'
+import './styles/layout.css'
 import { ToastProvider } from './components/ui/Toast'
 
 const MAX_RETRIES = 2
