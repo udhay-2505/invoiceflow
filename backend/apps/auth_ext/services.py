@@ -66,13 +66,13 @@ def _expires_in(seconds: int) -> str:
 
 
 def send_password_reset_email(to: str, link: str) -> dict:
-    """InvoiceFlow-branded reset email. A failure is logged, never surfaced: the API answers
+    """InvoiceBook-branded reset email. A failure is logged, never surfaced: the API answers
     the same either way so it never reveals whether an account exists."""
     from apps.workspaces.email import render_email, send_email
 
     context = {
-        "subject": "Reset your InvoiceFlow password",
-        "business": {"name": "InvoiceFlow", "logo_url": None, "email": ""},
+        "subject": "Reset your InvoiceBook password",
+        "business": {"name": "InvoiceBook", "logo_url": None, "email": ""},
         "reset_url": link,
         "expires_in": _expires_in(settings.PASSWORD_RESET_TIMEOUT),
     }

@@ -46,7 +46,7 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <form className="auth-card" onSubmit={onSubmit} noValidate>
-        <h1>Log in to InvoiceFlow</h1>
+        <h1>Log in to InvoiceBook</h1>
 
         {formError && (
           <p className="form-error" role="alert">
@@ -85,7 +85,7 @@ export default function LoginPage() {
         </button>
 
         <p className="auth-switch">
-          New to InvoiceFlow? <Link to="/register">Create an account</Link>
+          New to InvoiceBook? <Link to="/register">Create an account</Link>
         </p>
       </form>
       {toast && <Toast message={toast} tone="success" onDismiss={dismissToast} />}

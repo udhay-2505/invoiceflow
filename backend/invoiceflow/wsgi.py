@@ -1,4 +1,4 @@
-"""WSGI config for InvoiceFlow."""
+"""WSGI config for InvoiceBook."""
 
 import os
 

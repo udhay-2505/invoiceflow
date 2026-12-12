@@ -97,7 +97,7 @@ class TestInvite:
         assert invitation.workspace_id == workspace.id
         [message] = mail.outbox
         assert message.to == ["new@example.com"]
-        assert message.subject == "Asha Rao invited you to Acme Traders on InvoiceFlow"
+        assert message.subject == "Asha Rao invited you to Acme Traders on InvoiceBook"
         link = f"https://app.example.test/accept-invite/{invitation.token}/"
         assert link in message.body and "7 days" in message.body
         assert invitation.token not in response.content.decode()

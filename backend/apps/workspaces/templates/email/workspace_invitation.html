@@ -1,6 +1,6 @@
 {% extends "email/_base.html" %}
 {% block content %}
-<p style="margin:0 0 12px 0;"><strong>{{ inviter_name }}</strong> invited you to join <strong>{{ workspace_name }}</strong> on InvoiceFlow as {{ role_label }}.</p>
+<p style="margin:0 0 12px 0;"><strong>{{ inviter_name }}</strong> invited you to join <strong>{{ workspace_name }}</strong> on InvoiceBook as {{ role_label }}.</p>
 {% include "email/_button.html" with url=accept_url label="Accept invitation" %}
 <p style="margin:0 0 12px 0;font-size:13px;color:#64748b;">This invitation expires in 7 days. Or open: <a href="{{ accept_url }}" style="color:#2563eb;word-break:break-all;">{{ accept_url }}</a></p>
 <p style="margin:0;font-size:13px;color:#64748b;">If you weren't expecting this, you can ignore this email.</p>

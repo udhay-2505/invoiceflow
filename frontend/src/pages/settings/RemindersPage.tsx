@@ -6,7 +6,7 @@ import { applySettingsErrors } from './useSettingsForm'
 import { PageSkeleton } from '../../components/ui/Skeleton'
 
 // Kept as a raw string so the Windows path's backslashes stay literal.
-const WINDOWS_TASK = String.raw`schtasks /Create /SC DAILY /ST 08:00 /TN "InvoiceFlow reminders" /TR "C:\path\to\invoiceflow\venv\Scripts\python.exe C:\path\to\invoiceflow\backend\manage.py send_reminders"`
+const WINDOWS_TASK = String.raw`schtasks /Create /SC DAILY /ST 08:00 /TN "InvoiceBook reminders" /TR "C:\path\to\invoiceflow\venv\Scripts\python.exe C:\path\to\invoiceflow\backend\manage.py send_reminders"`
 
 function RemindersForm({ days }: { days: number }) {
   const save = useUpdateSettings()

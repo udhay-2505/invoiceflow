@@ -84,7 +84,7 @@ export default function AcceptInvitePage() {
   const intro = (
     <p>
       {invite.inviter_name ? <strong>{invite.inviter_name}</strong> : 'Someone'} invited you to join{' '}
-      <strong>{invite.workspace_name}</strong> on InvoiceFlow as {ROLE_LABELS[invite.role]}.
+      <strong>{invite.workspace_name}</strong> on InvoiceBook as {ROLE_LABELS[invite.role]}.
     </p>
   )
 

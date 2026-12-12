@@ -96,7 +96,7 @@ EMAIL_BACKEND = env(
 )
 # Sender address; falls back to EMAIL_HOST_USER (Gmail sends as the signed-in account anyway).
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="") or EMAIL_HOST_USER
-DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME", default="InvoiceFlow")
+DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME", default="InvoiceBook")
 EMAIL_TIMEOUT = 15  # seconds; sending happens inside the request
 
 # Templates: only used for emails (apps/*/templates/email/); autoescaping stays on.

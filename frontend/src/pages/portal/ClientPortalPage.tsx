@@ -152,7 +152,7 @@ export default function ClientPortalPage() {
 
         <PortalContactFooter workspace={workspace} />
       </article>
-      <p className="portal-footer muted small">Powered by InvoiceFlow</p>
+      <p className="portal-footer muted small">Powered by InvoiceBook</p>
     </main>
   )
 }

@@ -191,7 +191,7 @@ export default function InvoicePortalPage() {
 
         <PortalContactFooter workspace={workspace} />
       </article>
-      <p className="portal-footer muted small">Sent with InvoiceFlow</p>
+      <p className="portal-footer muted small">Sent with InvoiceBook</p>
     </main>
   )
 }

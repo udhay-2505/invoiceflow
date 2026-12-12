@@ -24,7 +24,7 @@ def is_enabled() -> bool:
 
 def get_client() -> razorpay.Client:
     client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
-    client.set_app_details({"title": "InvoiceFlow", "version": "1.0"})
+    client.set_app_details({"title": "InvoiceBook", "version": "1.0"})
     client.session.request = _with_timeout(client.session.request)
     return client
 

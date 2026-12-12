@@ -145,7 +145,7 @@ export default function EstimatePortalPage() {
           </section>
         )}
       </article>
-      <p className="portal-footer muted small">Sent with InvoiceFlow</p>
+      <p className="portal-footer muted small">Sent with InvoiceBook</p>
     </main>
   )
 }

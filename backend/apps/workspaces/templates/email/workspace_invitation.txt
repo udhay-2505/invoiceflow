@@ -1,4 +1,4 @@
-{% autoescape off %}{{ inviter_name }} invited you to join {{ workspace_name }} on InvoiceFlow as {{ role_label }}.
+{% autoescape off %}{{ inviter_name }} invited you to join {{ workspace_name }} on InvoiceBook as {{ role_label }}.
 
 Accept the invitation (expires in 7 days):
 {{ accept_url }}

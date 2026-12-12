@@ -212,7 +212,7 @@ class TestPasswordResetEmail:
         assert response.status_code == 202
         [message] = mail.outbox
         assert message.to == [user.email]
-        assert message.subject == "Reset your InvoiceFlow password"
+        assert message.subject == "Reset your InvoiceBook password"
         assert "https://app.example.test/reset-password?token=" in message.body
         assert "expires in 1 hour" in message.body
         assert "Reset password" in message.alternatives[0][0]

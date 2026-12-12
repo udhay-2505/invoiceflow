@@ -127,7 +127,7 @@ class SendResult:
 def _send(invitation: WorkspaceInvitation, inviter) -> bool:
     workspace = invitation.workspace
     inviter_name = inviter.name or inviter.email
-    subject = f"{inviter_name} invited you to {workspace.name} on InvoiceFlow"
+    subject = f"{inviter_name} invited you to {workspace.name} on InvoiceBook"
     context = {
         "subject": subject,
         # The logo would be an authenticated/localhost URL here, so the header is text.
