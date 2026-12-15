@@ -11,7 +11,11 @@ import os
 import unicodedata
 from dataclasses import dataclass
 
-import magic
+try:
+    import magic
+    _magic_available = True
+except ImportError:
+    _magic_available = False
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
@@ -40,6 +44,8 @@ class UploadResult:
 def sniff_mime_type(file: UploadedFile) -> str:
     head = file.read(SNIFF_BYTES)
     file.seek(0)
+    if not _magic_available:
+        return "application/octet-stream"
     return magic.from_buffer(head, mime=True)
 
 
