@@ -70,6 +70,16 @@ def validate_upload(file: UploadedFile) -> str:
             f"The limit is {max_bytes // 1_048_576} MB."
         )
     mime_type = sniff_mime_type(file)
+    if mime_type == "application/octet-stream":
+        ext = os.path.splitext(file.name or "")[1].lower()
+        ext_to_mime = {
+            ".pdf": "application/pdf",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+        }
+        mime_type = ext_to_mime.get(ext, "application/octet-stream")
     if mime_type not in ALLOWED_MIME_TYPES:
         raise UploadRejected("Unsupported file type. Upload a PDF, JPG, PNG or WebP file.")
     return mime_type
