@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router-dom'
 import type { RegisterInput } from '../../api/auth'
 import { errorMessage } from '../../api/client'
+import { GoogleSignInButton } from '../../components/shared/GoogleSignInButton'
 import { useRegister } from '../../hooks/useAuth'
 import { applyFieldErrors } from '../../utils/formErrors'
 
@@ -18,6 +19,8 @@ export default function RegisterPage() {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<RegisterInput>()
+
+  const onGoogleSuccess = useCallback(() => navigate('/dashboard', { replace: true }), [navigate])
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null)
@@ -90,6 +93,8 @@ export default function RegisterPage() {
         <button type="submit" className="btn-primary" disabled={isSubmitting}>
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </button>
+
+        <GoogleSignInButton text="signup_with" onSuccess={onGoogleSuccess} onError={setFormError} />
 
         <p className="auth-switch">
           Already have an account? <Link to="/login">Log in</Link>

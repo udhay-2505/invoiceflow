@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "rest_framework",
+    "social_django",
     # project apps are added here phase by phase
     "apps.workspaces",
     "apps.auth_ext",
@@ -64,6 +65,17 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Auth: email login, UUID primary key (apps/auth_ext/models.py)
 AUTH_USER_MODEL = "auth_ext.User"
+AUTHENTICATION_BACKENDS = [
+    "social_core.backends.google.GoogleOAuth2",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+# Google sign-in (apps/auth_ext/google_views.py). Empty client ID = Google sign-in is off.
+SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = env("GOOGLE_CLIENT_ID", default="")
+SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = env("GOOGLE_CLIENT_SECRET", default="")
+SOCIAL_AUTH_GOOGLE_OAUTH2_SCOPE = ["email", "profile"]
+# The Google sign-in popup talks back to this page; "same-origin" (Django's default) blocks it.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

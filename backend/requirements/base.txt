@@ -11,3 +11,5 @@ Pillow>=10.0
 razorpay>=1.4
 gunicorn>=21.0
 whitenoise>=6.0
+google-auth>=2.0
+social-auth-app-django>=5.4

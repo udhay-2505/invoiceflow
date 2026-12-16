@@ -1,6 +1,7 @@
 from django.urls import path
 
 from apps.auth_ext import views
+from apps.auth_ext.google_views import google_auth
 
 app_name = "auth_ext"
 
@@ -9,6 +10,7 @@ urlpatterns = [
     path("register/", views.RegisterView.as_view(), name="register"),
     path("login/", views.LoginView.as_view(), name="login"),
     path("logout/", views.LogoutView.as_view(), name="logout"),
+    path("google/", google_auth, name="google"),
     path("me/", views.MeView.as_view(), name="me"),
     path("password/change/", views.PasswordChangeView.as_view(), name="password-change"),
     path(

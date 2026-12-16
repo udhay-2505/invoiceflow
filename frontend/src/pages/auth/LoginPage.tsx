@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { LoginInput } from '../../api/auth'
 import { errorMessage } from '../../api/client'
+import { GoogleSignInButton } from '../../components/shared/GoogleSignInButton'
 import { Toast } from '../../components/shared/Toast'
 import { useLogin } from '../../hooks/useAuth'
 import { applyFieldErrors } from '../../utils/formErrors'
@@ -32,6 +33,8 @@ export default function LoginPage() {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>()
+
+  const onGoogleSuccess = useCallback(() => navigate(from, { replace: true }), [navigate, from])
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null)
@@ -83,6 +86,8 @@ export default function LoginPage() {
         <button type="submit" className="btn-primary" disabled={isSubmitting}>
           {isSubmitting ? 'Logging in…' : 'Log in'}
         </button>
+
+        <GoogleSignInButton text="signin_with" onSuccess={onGoogleSuccess} onError={setFormError} />
 
         <p className="auth-switch">
           New to InvoiceBook? <Link to="/register">Create an account</Link>

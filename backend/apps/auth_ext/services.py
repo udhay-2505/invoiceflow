@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
-def register_user(*, name: str, email: str, password: str, workspace_name: str) -> User:
+def register_user(*, name: str, email: str, password: str | None, workspace_name: str) -> User:
     """Create the workspace (with default custom fields), the owner user and their profile."""
     workspace = create_workspace(name=workspace_name)
     user = User.objects.create_user(email=email, password=password, name=name)

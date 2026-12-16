@@ -53,3 +53,10 @@ export async function confirmPasswordReset(input: PasswordResetConfirmInput): Pr
   await fetchCsrf()
   await api.post('/auth/password/reset/confirm/', input)
 }
+
+/** Sign in or sign up with a Google ID token from Google Identity Services. Same session as login. */
+export async function googleSignIn(credential: string): Promise<User> {
+  await fetchCsrf()
+  const { data } = await api.post<ApiSuccess<User>>('/auth/google/', { credential })
+  return data.data
+}

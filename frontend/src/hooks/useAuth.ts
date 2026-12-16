@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getMe, login, logout, register } from '../api/auth'
+import { getMe, googleSignIn, login, logout, register } from '../api/auth'
 
 export const ME_KEY = ['auth', 'me'] as const
 
@@ -19,6 +19,14 @@ export function useRegister() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: register,
+    onSuccess: (user) => queryClient.setQueryData(ME_KEY, user),
+  })
+}
+
+export function useGoogleSignIn() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: googleSignIn,
     onSuccess: (user) => queryClient.setQueryData(ME_KEY, user),
   })
 }
