@@ -80,7 +80,7 @@ class Command(BaseCommand):
         if totals["not_configured"]:
             self.stdout.write(
                 f"Not sent: {totals['not_configured']} (no email server configured: set "
-                "EMAIL_HOST_USER and EMAIL_HOST_PASSWORD in .env)"
+                "RESEND_API_KEY in .env)"
             )
 
     def _candidates(self, workspace: Workspace, today):

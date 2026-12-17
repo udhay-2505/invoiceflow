@@ -12,9 +12,7 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
-# Email is configured from .env in settings/base.py (EMAIL_HOST, EMAIL_HOST_USER, …), the same
-# in every environment. For SendGrid: EMAIL_HOST=smtp.sendgrid.net, EMAIL_HOST_USER=apikey,
-# EMAIL_HOST_PASSWORD=<your SendGrid API key>.
+# Email goes through Resend (settings/base.py): set RESEND_API_KEY and DEFAULT_FROM_EMAIL.
 
 # Static files, served by WhiteNoise from STATIC_ROOT after `collectstatic`.
 INSTALLED_APPS = [*INSTALLED_APPS, "django.contrib.staticfiles"]

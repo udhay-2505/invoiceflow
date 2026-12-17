@@ -89,25 +89,16 @@ FRONTEND_URL = env(
     "FRONTEND_URL", default=env("ALLOWED_ORIGIN", default="http://localhost:5173")
 ).rstrip("/")
 
-# Email — all from .env, in every environment (any SMTP server: Gmail, Outlook, SendGrid…).
-# With no EMAIL_BACKEND set: real SMTP once EMAIL_HOST_USER and EMAIL_HOST_PASSWORD are
-# filled in, otherwise the console backend (prints emails to the terminal, sends nothing).
-# The console backend is Windows-safe (Django's own fails on "₹" in cp1252 consoles).
-EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
-EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
-EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
-EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
-EMAIL_BACKEND = env(
-    "EMAIL_BACKEND",
-    default=(
-        "django.core.mail.backends.smtp.EmailBackend"
-        if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD
-        else "services.email_backends.ConsoleEmailBackend"
-    ),
-)
-# Sender address; falls back to EMAIL_HOST_USER (Gmail sends as the signed-in account anyway).
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="") or EMAIL_HOST_USER
+# Email is sent through the Resend HTTP API (apps/workspaces/email.py send_email). Without
+# RESEND_API_KEY nothing is sent: emails are printed to the terminal and "Send Invoice" says
+# so. DEFAULT_FROM_EMAIL must use a domain verified in Resend.
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
+# EMAIL_BACKEND only prints emails to the terminal when there is no key (Django's console
+# backend, made Windows-safe: Django's own fails on "₹" in cp1252 consoles).
+EMAIL_BACKEND = env("EMAIL_BACKEND", default="services.email_backends.ConsoleEmailBackend")
+# May include a display name ("InvoiceBook <billing@yourdomain.com>"); without one,
+# DEFAULT_FROM_NAME is used (apps/workspaces/email.py from_address()).
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="InvoiceBook <noreply@example.com>")
 DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME", default="InvoiceBook")
 EMAIL_TIMEOUT = 15  # seconds; sending happens inside the request
 

@@ -26,7 +26,7 @@ def frozen_today():
 
 @pytest.fixture(autouse=True)
 def email_settings(settings):
-    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.RESEND_API_KEY = "re_test_key"
     settings.FRONTEND_URL = "https://app.example.test"
     mail.outbox.clear()
 
@@ -126,7 +126,7 @@ class TestSendInvoice:
         invoice = invoice_for(auth_client, customer, make_confirmed_invoice)
         with mock.patch(
             "apps.invoices.emails.send_email",
-            return_value={"sent": False, "method": "smtp", "reason": "send_failed"},
+            return_value={"sent": False, "method": "resend", "reason": "send_failed"},
         ):
             response = send(auth_client, invoice["id"])
         assert response.status_code == 500
@@ -195,9 +195,7 @@ class TestSendEstimate:
 
     def test_failed_email_changes_nothing(self, auth_client, customer):
         estimate = self._estimate(auth_client, customer)
-        with mock.patch(
-            "apps.workspaces.email.EmailMultiAlternatives.send", side_effect=OSError("smtp down")
-        ):
+        with mock.patch("resend.Emails.send", side_effect=OSError("Resend down")):
             response = auth_client.post(f"/api/estimates/{estimate['id']}/send-email/")
         assert response.status_code == 500
         detail = auth_client.get(f"/api/estimates/{estimate['id']}/").json()["data"]
@@ -225,7 +223,7 @@ class TestPasswordResetEmail:
         assert mail.outbox == []
 
     def test_email_failure_still_answers_the_same(self, api_client, user):
-        with mock.patch("apps.workspaces.email.EmailMultiAlternatives.send", side_effect=OSError):
+        with mock.patch("resend.Emails.send", side_effect=OSError):
             response = api_client.post(
                 "/api/auth/password/reset/request/", {"email": user.email}, format="json"
             )
@@ -316,7 +314,7 @@ class TestReminders:
 
     def test_failed_send_is_retried_next_run(self, customer, make_confirmed_invoice):
         self.make(make_confirmed_invoice, customer, 1)
-        with mock.patch("apps.workspaces.email.EmailMultiAlternatives.send", side_effect=OSError):
+        with mock.patch("resend.Emails.send", side_effect=OSError):
             output = self.run()
         assert "failed: 1" in output and not ReminderLog.objects.exists()
         self.run()
@@ -394,8 +392,9 @@ def test_dev_console_backend_survives_a_non_utf8_console(settings):
     backend.stream = stream
     backend._lock = __import__("threading").RLock()
     backend.fail_silently = False
+    settings.RESEND_API_KEY = ""
     settings.EMAIL_BACKEND = "services.email_backends.ConsoleEmailBackend"
-    with mock.patch("django.core.mail.get_connection", return_value=backend):
+    with mock.patch("apps.workspaces.email.get_connection", return_value=backend):
         assert send_email(
             "a@example.com", "Amount ₹1,000", "<p>Due: ₹1,000.00</p>", "Due: ₹1,000.00"
         )

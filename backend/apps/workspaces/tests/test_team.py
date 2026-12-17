@@ -20,7 +20,7 @@ EIGHT_DAYS = 8 * 24 * 3600
 
 @pytest.fixture(autouse=True)
 def _locmem_email(settings):
-    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.RESEND_API_KEY = "re_test_key"
     settings.FRONTEND_URL = "https://app.example.test"
     mail.outbox.clear()
 
@@ -126,7 +126,7 @@ class TestInvite:
         assert invite(auth_client, role="owner").status_code == 422
 
     def test_console_backend_returns_link_for_owner(self, auth_client, settings):
-        settings.EMAIL_BACKEND = "services.email_backends.ConsoleEmailBackend"
+        settings.RESEND_API_KEY = ""  # not sent: the owner gets the link to pass on
         data = invite(auth_client).json()["data"]
         assert data["email_sent"] is False
         assert data["accept_url"].endswith(f"/accept-invite/{token_of()}/")

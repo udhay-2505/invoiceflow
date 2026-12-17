@@ -18,7 +18,6 @@ from apps.workspaces.models import AuditLog
 pytestmark = pytest.mark.django_db
 
 CONSOLE = "services.email_backends.ConsoleEmailBackend"
-LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
 
 
 @pytest.fixture
@@ -33,12 +32,13 @@ def customer(user):
 
 @pytest.fixture
 def real_email(settings):
-    settings.EMAIL_BACKEND = LOCMEM
+    settings.RESEND_API_KEY = "re_test_key"
     mail.outbox.clear()
 
 
 @pytest.fixture
 def console_email(settings):
+    settings.RESEND_API_KEY = ""
     settings.EMAIL_BACKEND = CONSOLE
 
 
@@ -53,36 +53,74 @@ def upload_logo(client, size=(1672, 941)):
 
 class TestEmailConfigured:
     def test_flag_in_settings(self, auth_client, settings):
-        settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-        settings.EMAIL_HOST_USER = "me@gmail.com"
+        settings.RESEND_API_KEY = "re_test_key"
         assert (
             auth_client.get("/api/workspace/settings/").json()["data"]["email_configured"] is True
         )
-        settings.EMAIL_HOST_USER = ""
+        # The Resend key is the only switch: an SMTP backend no longer counts.
+        settings.RESEND_API_KEY = ""
+        settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+        settings.EMAIL_HOST_USER = "me@gmail.com"
         assert (
             auth_client.get("/api/workspace/settings/").json()["data"]["email_configured"] is False
         )
 
-    def test_console_is_never_configured(self, settings):
-        settings.EMAIL_BACKEND = CONSOLE
+    def test_from_address(self, settings):
+        from apps.workspaces.email import from_address
+
+        settings.DEFAULT_FROM_NAME = "Acme"
+        settings.DEFAULT_FROM_EMAIL = "InvoiceBook <noreply@example.com>"
+        assert from_address() == "InvoiceBook <noreply@example.com>"  # name kept, not doubled
+        settings.DEFAULT_FROM_EMAIL = "billing@acme.test"
+        assert from_address() == "Acme <billing@acme.test>"
+
+    def test_no_key_is_never_configured(self, settings):
+        settings.RESEND_API_KEY = ""
         settings.EMAIL_HOST_USER = "me@gmail.com"
         assert email_configured() is False
 
     def test_send_email_results(self, settings, capsys):
         settings.EMAIL_BACKEND = CONSOLE
-        assert send_email("a@example.com", "Hi", "<p>x</p>") == {
-            "sent": False,
-            "method": "console",
-            "reason": "no_email_configured",
-        }
-        settings.EMAIL_BACKEND = LOCMEM
-        assert send_email("a@example.com", "Hi", "<p>x</p>") == {"sent": True, "method": "smtp"}
-        with mock.patch("apps.workspaces.email.EmailMultiAlternatives.send", side_effect=OSError):
+        with mock.patch("resend.Emails.send") as api:
             assert send_email("a@example.com", "Hi", "<p>x</p>") == {
                 "sent": False,
-                "method": "smtp",
+                "method": "console",
+                "reason": "no_email_configured",
+            }
+            api.assert_not_called()  # no key: printed, never sent
+        assert "a@example.com" in capsys.readouterr().out
+        settings.RESEND_API_KEY = "re_test_key"
+        assert send_email("a@example.com", "Hi", "<p>x</p>") == {"sent": True, "method": "resend"}
+        with mock.patch("resend.Emails.send", side_effect=OSError):
+            assert send_email("a@example.com", "Hi", "<p>x</p>") == {
+                "sent": False,
+                "method": "resend",
                 "reason": "send_failed",
             }
+
+    def test_resend_payload(self, settings):
+        settings.RESEND_API_KEY = "re_test_key"
+        settings.DEFAULT_FROM_EMAIL = "Acme <billing@acme.test>"
+        with mock.patch("resend.Emails.send", return_value={"id": "x"}) as api:
+            send_email(
+                "a@example.com",
+                "Invoice\nINV-1",
+                "<p>Hello</p>",
+                attachments=[("INV-1.pdf", b"%PDF-1.4", "application/pdf")],
+                reply_to="owner@acme.test",
+            )
+        import resend
+
+        assert resend.api_key == "re_test_key"
+        params = api.call_args.args[0]
+        assert params["from"] == "Acme <billing@acme.test>"
+        assert params["to"] == ["a@example.com"]
+        assert params["subject"] == "Invoice INV-1"  # one line
+        assert params["html"] == "<p>Hello</p>" and params["text"] == "Hello"
+        assert params["reply_to"] == ["owner@acme.test"]
+        assert params["attachments"] == [
+            {"filename": "INV-1.pdf", "content": "JVBERi0xLjQ=", "content_type": "application/pdf"}
+        ]
 
 
 class TestConsoleBackend:
@@ -94,7 +132,7 @@ class TestConsoleBackend:
         assert response.status_code == 503
         body = response.json()
         assert body["error"]["code"] == "email_not_configured"
-        assert "EMAIL_HOST_USER" in body["error"]["message"]
+        assert "RESEND_API_KEY" in body["error"]["message"]
         assert "mailto_url" not in body
         assert "download the PDF" in body["error"]["message"]
         assert Invoice.objects.get(pk=invoice["id"]).email_sent_at is None

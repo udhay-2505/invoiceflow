@@ -95,27 +95,25 @@ Out of the box no email leaves your computer: emails are printed to the Django t
 **Send Invoice** / **Send Estimate** in the app says so ("Email not configured") instead of
 pretending it worked, and downloads the PDF so you can send it from your own email.
 
-To have InvoiceFlow send emails itself (with the PDF attached) through Gmail:
+InvoiceBook sends email through the [Resend](https://resend.com) HTTP API (no SMTP):
 
-1. Turn on 2-Step Verification for your Google account.
-2. Go to <https://myaccount.google.com/apppasswords> and create an app password.
-3. In `backend/.env` set:
+1. Create a Resend account and verify your sending domain (Domains → Add domain, then add
+   the DNS records it shows).
+2. Create an API key (API Keys → Create).
+3. In `backend/.env` (or your host's environment variables, e.g. Railway) set:
 
    ```
-   EMAIL_HOST=smtp.gmail.com
-   EMAIL_PORT=587
-   EMAIL_USE_TLS=true
-   EMAIL_HOST_USER=your@gmail.com
-   EMAIL_HOST_PASSWORD=your-app-password
-   DEFAULT_FROM_EMAIL=your@gmail.com
-   DEFAULT_FROM_NAME=Your Company Name
+   RESEND_API_KEY=re_...
+   DEFAULT_FROM_EMAIL=Your Company <billing@yourdomain.com>
    ```
 
-4. Restart the Django server. **Send Email** now sends directly, with the PDF attached.
+4. Restart the Django server. **Send Invoice** now sends directly, with the PDF attached.
 
-Other providers work the same way (for SendGrid: `EMAIL_HOST=smtp.sendgrid.net`,
-`EMAIL_HOST_USER=apikey`, `EMAIL_HOST_PASSWORD=<API key>`). Links to the online invoice
-page are only included when `FRONTEND_URL` is a public address, not `localhost`.
+`DEFAULT_FROM_EMAIL` must be on the domain you verified; Resend rejects other senders. For
+a quick test before verifying a domain, `onboarding@resend.dev` works, but only to your own
+Resend account's email address. All emails (invoices, estimates, reminders, invites,
+password resets) go through Resend. Links to the online invoice page are only included when
+`FRONTEND_URL` is a public address, not `localhost`.
 
 ## Online payments (Razorpay)
 

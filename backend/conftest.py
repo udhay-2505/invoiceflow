@@ -1,11 +1,13 @@
 """Shared pytest fixtures."""
 
+import base64
 import io
 import struct
 import zipfile
 import zlib
 
 import pytest
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
@@ -26,6 +28,32 @@ def _no_real_ai_calls(settings):
     Tests of GeminiExtractionService mock the SDK client explicitly."""
     settings.EXTRACTION_SERVICE = "services.extraction.StubExtractionService"
     settings.GEMINI_API_KEY = ""
+
+
+def _resend_to_outbox(params):
+    """Stand-in for resend.Emails.send: the payload, rebuilt as a Django message, lands in
+    mail.outbox, so tests check exactly what would have been sent to Resend."""
+    message = mail.EmailMultiAlternatives(
+        subject=params["subject"],
+        body=params.get("text", ""),
+        from_email=params["from"],
+        to=params["to"],
+        reply_to=params.get("reply_to"),
+        headers=params.get("headers"),
+    )
+    message.attach_alternative(params["html"], "text/html")
+    for item in params.get("attachments", []):
+        message.attach(item["filename"], base64.b64decode(item["content"]), item["content_type"])
+    mail.outbox.append(message)
+    return {"id": "re_test_email"}
+
+
+@pytest.fixture(autouse=True)
+def _no_real_emails(settings, monkeypatch):
+    """Tests never reach Resend. No key by default (emails are only printed, to the locmem
+    outbox here); tests that send set settings.RESEND_API_KEY."""
+    settings.RESEND_API_KEY = ""
+    monkeypatch.setattr("resend.Emails.send", _resend_to_outbox)
 
 
 @pytest.fixture(autouse=True)

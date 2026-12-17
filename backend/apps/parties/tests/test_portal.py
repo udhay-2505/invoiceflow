@@ -28,7 +28,7 @@ def frozen_today():
 
 @pytest.fixture(autouse=True)
 def email_settings(settings):
-    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.RESEND_API_KEY = "re_test_key"
     settings.FRONTEND_URL = "https://app.example.test"
     mail.outbox.clear()
 

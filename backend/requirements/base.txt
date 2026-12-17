@@ -13,3 +13,4 @@ gunicorn>=21.0
 whitenoise>=6.0
 google-auth>=2.0
 social-auth-app-django>=5.4
+resend>=2.0
