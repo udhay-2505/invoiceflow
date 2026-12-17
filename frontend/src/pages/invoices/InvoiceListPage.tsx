@@ -5,6 +5,8 @@ import { exportInvoicesCsv } from '../../api/exports'
 import type { InvoiceListParams } from '../../api/invoices'
 import { errorMessage } from '../../api/client'
 import { Topbar } from '../../components/layout/Topbar'
+import { usePendingGeneratedInvoices } from '../../hooks/useRecurring'
+import { InvoiceSectionTabs } from './InvoiceSectionTabs'
 import { Badge } from '../../components/ui/Badge'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -294,6 +296,9 @@ export default function InvoiceListPage() {
         }
       />
 
+      <InvoiceSectionTabs />
+      <RecurringReviewBanner />
+
       {(showUpload || (isEmpty && !filtered && !archived)) && <UploadPanel />}
 
       <div className="list-toolbar">
@@ -543,5 +548,18 @@ export default function InvoiceListPage() {
       {/* Rendered once, outside the table, so modal clicks never reach a row. */}
       <InvoiceActionDialogs dialog={dialog} onClose={() => setDialog(null)} />
     </>
+  )
+}
+
+/** Generated recurring invoices wait for review; point to them from the main list. */
+function RecurringReviewBanner() {
+  const count = usePendingGeneratedInvoices().data?.length ?? 0
+  if (!count) return null
+  return (
+    <p className="info-banner" role="status">
+      {count} recurring invoice{count === 1 ? ' was' : 's were'} generated and{' '}
+      {count === 1 ? 'needs' : 'need'} review.{' '}
+      <Link to="/invoices/recurring">Review {count === 1 ? 'it' : 'them'}</Link>
+    </p>
   )
 }

@@ -25,6 +25,8 @@ const EstimateFormPage = lazy(() => import('./pages/estimates/EstimateFormPage')
 const EstimateListPage = lazy(() => import('./pages/estimates/EstimateListPage'))
 const EstimatePortalPage = lazy(() => import('./pages/estimates/EstimatePortalPage'))
 const InvoicePortalPage = lazy(() => import('./pages/invoices/InvoicePortalPage'))
+const RecurringListPage = lazy(() => import('./pages/invoices/recurring/RecurringListPage'))
+const RecurringFormPage = lazy(() => import('./pages/invoices/recurring/RecurringFormPage'))
 const ClientPortalPage = lazy(() => import('./pages/portal/ClientPortalPage'))
 const UnsubscribePage = lazy(() => import('./pages/portal/UnsubscribePage'))
 const ItemsPage = lazy(() => import('./pages/items/ItemsPage'))
@@ -81,6 +83,9 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/invoices" element={<InvoiceListPage />} />
             <Route path="/invoices/new" element={<NewInvoicePage />} />
+            <Route path="/invoices/recurring" element={<RecurringListPage />} />
+            <Route path="/invoices/recurring/new" element={<RecurringFormPage key="new" />} />
+            <Route path="/invoices/recurring/:id/edit" element={<RecurringFormPage key="edit" />} />
             <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/invoices/:id/review" element={<InvoiceReviewPage />} />
             <Route path="/estimates" element={<EstimateListPage />} />

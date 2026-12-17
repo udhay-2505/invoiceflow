@@ -735,3 +735,48 @@ export interface ExpenseSummary {
   by_category: { category: ExpenseCategory; label: string; total: string; count: number }[]
   top_vendors: { vendor_name: string; total: string; count: number }[]
 }
+
+// --- Recurring invoices -------------------------------------------------------------
+
+export type RecurringFrequency = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+/** Derived on the server from is_active, next_date and end_date (never stored). */
+export type RecurringStatus = 'active' | 'paused' | 'ended'
+
+export interface RecurringInvoiceListRow {
+  id: string
+  party: { id: string; display_name: string; email: string }
+  direction: InvoiceDirection
+  frequency: RecurringFrequency
+  start_date: string
+  end_date: string | null
+  /** The date the next invoice will be generated. */
+  next_date: string
+  is_active: boolean
+  status: RecurringStatus
+  description: string
+  currency: string
+  /** What each generated invoice comes to, computed from the lines. */
+  subtotal: string
+  discount: string
+  tax_amount: string
+  total: string
+  created_at: string
+  updated_at: string
+}
+
+export interface RecurringInvoice extends RecurringInvoiceListRow {
+  line_items: InvoiceLineItem[]
+}
+
+/** A generated invoice waiting for review. */
+export interface PendingGeneratedInvoice {
+  id: string
+  invoice_number: string | null
+  invoice_date: string | null
+  direction: InvoiceDirection
+  currency: string
+  total: string | null
+  party: { id: string; display_name: string } | null
+  recurring_invoice_id: string | null
+  frequency: RecurringFrequency | null
+}

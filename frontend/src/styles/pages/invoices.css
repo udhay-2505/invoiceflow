@@ -451,3 +451,46 @@ tr:hover .row-menu-trigger,
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Invoices section tabs (All invoices | Recurring) ---------- */
+.invoice-section-tabs {
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- Recurring invoices ---------- */
+.recurring-review {
+  margin-bottom: var(--space-4);
+}
+
+.recurring-review .section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.recurring-review .table-wrap {
+  border: none;
+}
+
+.recurring-description {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recurring-switch {
+  margin: 0;
+}
+
+/* Line items beside the review form (generated invoices): compact so the total fits. */
+.review-document .table {
+  font-size: 12px;
+}
+
+.review-document .table th,
+.review-document .table td {
+  padding-inline: 8px;
+}

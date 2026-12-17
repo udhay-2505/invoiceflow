@@ -466,7 +466,9 @@ export function InvoiceForm({
       </div>
       <p className="muted small">
         {amountsLocked
-          ? 'Amounts come from the line items: edit them on the Line Items tab.'
+          ? invoice.review_status === 'pending_review'
+            ? 'Amounts come from the line items. Confirm the invoice first to edit its lines.'
+            : 'Amounts come from the line items: edit them on the Line Items tab.'
           : "Amounts are stored as shown on the document; the total isn't recalculated."}
       </p>
 

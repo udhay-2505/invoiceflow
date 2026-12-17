@@ -11,8 +11,9 @@ import { formatAmount } from './format'
 import { LineItemsEditor } from './LineItemsEditor'
 import { lineErrorsFromApi, rowsFromLines, validateRows, type LineRow } from './lineRows'
 
-/** "Line Items" tab of a manually created invoice: the lines, and editing them. */
-export function LineItemsSection({ invoice }: { invoice: Invoice }) {
+/** "Line Items" tab of a manually created invoice: the lines, and editing them.
+ *  readOnly: no Edit button (a pending invoice's lines can't be edited until it's confirmed). */
+export function LineItemsSection({ invoice, readOnly = false }: { invoice: Invoice; readOnly?: boolean }) {
   const lines = invoice.line_items ?? []
   const replace = useReplaceLineItems(invoice.id)
   const [rows, setRows] = useState<LineRow[] | null>(null) // null = not editing
@@ -117,11 +118,13 @@ export function LineItemsSection({ invoice }: { invoice: Invoice }) {
     <section className="card card-wide" aria-labelledby="line-items-heading">
       <div className="section-header">
         <h2 id="line-items-heading">Line items</h2>
-        <span title={invoice.is_archived ? 'Unarchive the invoice to edit its line items.' : undefined}>
-          <button type="button" className="btn-secondary" onClick={startEditing} disabled={invoice.is_archived}>
-            Edit line items
-          </button>
-        </span>
+        {!readOnly && (
+          <span title={invoice.is_archived ? 'Unarchive the invoice to edit its line items.' : undefined}>
+            <button type="button" className="btn-secondary" onClick={startEditing} disabled={invoice.is_archived}>
+              Edit line items
+            </button>
+          </span>
+        )}
       </div>
       <div className="table-wrap">
         <table className="table">

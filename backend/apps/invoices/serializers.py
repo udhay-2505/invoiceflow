@@ -14,7 +14,7 @@ from rest_framework import serializers
 
 from apps.documents.models import Document
 from apps.invoices import line_items, services
-from apps.invoices.models import Invoice
+from apps.invoices.models import Invoice, RecurringInvoice
 from apps.items.models import Item
 from apps.parties.models import Party
 from invoiceflow.utils.exceptions import WorkspaceScopeError
@@ -370,4 +370,58 @@ class LineItemsReplaceSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict) -> dict:
         check_line_totals(attrs["line_items"])
+        return attrs
+
+
+# --- recurring invoices -------------------------------------------------------------
+
+
+class RecurringInvoiceWriteSerializer(serializers.Serializer):
+    """POST /api/recurring-invoices/ (all required fields) and PATCH (partial).
+
+    next_date is never accepted: the server sets it from start_date and frequency.
+    Lines use the invoice line rules; their amounts are computed at generation time.
+    """
+
+    party_id = serializers.UUIDField()
+    direction = serializers.ChoiceField(choices=Invoice.Direction.choices)
+    frequency = serializers.ChoiceField(choices=RecurringInvoice.Frequency.choices)
+    start_date = serializers.DateField()
+    end_date = serializers.DateField(required=False, allow_null=True)
+    is_active = serializers.BooleanField(required=False)
+    description = serializers.CharField(
+        max_length=5000, required=False, allow_blank=True, trim_whitespace=True
+    )
+    currency = serializers.CharField(max_length=3, min_length=3, required=False)
+    line_items = LineItemsField()
+
+    def validate_currency(self, value: str) -> str:
+        value = value.strip().upper()
+        if not CURRENCY_RE.match(value):
+            raise serializers.ValidationError("Use a 3-letter ISO currency code, e.g. INR.")
+        return value
+
+    def validate_party_id(self, value):
+        party = Party.objects.filter(pk=value).only("id", "workspace_id").first()
+        if party is None:
+            raise serializers.ValidationError("Unknown party.")
+        if party.workspace_id != self.context["workspace"].id:
+            raise WorkspaceScopeError("That party belongs to another workspace.")
+        return value
+
+    def validate(self, attrs: dict) -> dict:
+        recurring: RecurringInvoice | None = self.instance
+
+        def final(field: str):
+            if field in attrs:
+                return attrs[field]
+            return getattr(recurring, field) if recurring is not None else None
+
+        start_date, end_date = final("start_date"), final("end_date")
+        if start_date and end_date and end_date < start_date:
+            raise serializers.ValidationError(
+                {"end_date": ["The end date can't be before the start date."]}
+            )
+        if "line_items" in attrs:
+            check_line_totals(attrs["line_items"])
         return attrs

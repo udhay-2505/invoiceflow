@@ -48,6 +48,15 @@ class Invoice(models.Model):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="invoices_created"
     )
+    # The recurring schedule that generated this invoice, if any. SET_NULL: deleting a
+    # schedule never deletes the invoices it produced.
+    recurring_invoice = models.ForeignKey(
+        "RecurringInvoice",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="generated_invoices",
+    )
     # Phase 12: signed portal link (TimestampSigner, 30 days) and when it was last emailed.
     share_token = models.CharField(max_length=255, blank=True, default="")
     email_sent_at = models.DateTimeField(null=True, blank=True)
@@ -156,6 +165,122 @@ class InvoiceLineItem(models.Model):
             models.CheckConstraint(
                 condition=Q(discount_bps__gte=0) & Q(discount_bps__lte=10000),
                 name="invoice_line_items_discount_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.description
+
+
+class RecurringInvoice(models.Model):
+    """A schedule that generates an invoice every week / month / quarter / year.
+
+    `python manage.py generate_recurring_invoices` (run daily) creates a pending-review
+    invoice for each due occurrence and advances next_date. Occurrences are counted from
+    start_date (apps/invoices/recurring.py), so a schedule starting on the 31st falls on
+    the last day of shorter months without drifting. is_active is the user's pause switch;
+    the displayed status (active / paused / ended) is derived, never stored.
+    """
+
+    class Frequency(models.TextChoices):
+        WEEKLY = "weekly", "Weekly"
+        MONTHLY = "monthly", "Monthly"
+        QUARTERLY = "quarterly", "Quarterly"
+        YEARLY = "yearly", "Yearly"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="recurring_invoices"
+    )
+    party = models.ForeignKey(Party, on_delete=models.RESTRICT, related_name="recurring_invoices")
+    direction = models.CharField(max_length=10, choices=Invoice.Direction.choices)
+    frequency = models.CharField(max_length=10, choices=Frequency.choices)
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)  # None = runs indefinitely
+    next_date = models.DateField()  # date the next invoice will be generated
+    # Each generated invoice is due this many days after its invoice date.
+    payment_terms_days = models.PositiveIntegerField(default=30)
+    is_active = models.BooleanField(default=True)
+    description = models.TextField(blank=True)
+    currency = models.CharField(max_length=3, default="INR")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recurring_invoices_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "recurring_invoices"
+        indexes = [
+            models.Index(fields=["workspace", "is_active"]),
+            models.Index(fields=["workspace", "next_date"]),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(direction__in=["incoming", "outgoing"]),
+                name="recurring_invoice_direction_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(frequency__in=["weekly", "monthly", "quarterly", "yearly"]),
+                name="recurring_invoice_frequency_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(end_date__isnull=True) | Q(end_date__gte=models.F("start_date")),
+                name="recurring_invoice_end_after_start",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_frequency_display()} invoice for {self.party_id}"
+
+
+class RecurringInvoiceLineItem(models.Model):
+    """One line of a recurring schedule: the inputs only. Amounts are computed with the
+    invoice maths (apps/invoices/line_items.py) each time an invoice is generated."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="recurring_invoice_line_items"
+    )
+    recurring_invoice = models.ForeignKey(
+        RecurringInvoice, on_delete=models.CASCADE, related_name="line_items"
+    )
+    # Null for a free-text line, or if the catalog item is later removed.
+    item = models.ForeignKey(
+        "items.Item",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="recurring_invoice_lines",
+    )
+    position = models.PositiveIntegerField(default=0)
+    description = models.CharField(max_length=500)
+    quantity = models.DecimalField(max_digits=10, decimal_places=3)
+    unit_price_paise = models.BigIntegerField()  # integer paise, never float
+    tax_rate_bps = models.IntegerField(default=0)  # basis points: 1800 = 18%
+    discount_bps = models.IntegerField(default=0)  # basis points: 1000 = 10%
+
+    class Meta:
+        db_table = "recurring_invoice_line_items"
+        ordering = ["position", "id"]
+        indexes = [models.Index(fields=["workspace", "recurring_invoice"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="recurring_line_items_quantity_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(unit_price_paise__gte=0),
+                name="recurring_line_items_unit_price_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(tax_rate_bps__gte=0) & Q(tax_rate_bps__lte=10000),
+                name="recurring_line_items_tax_rate_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(discount_bps__gte=0) & Q(discount_bps__lte=10000),
+                name="recurring_line_items_discount_range",
             ),
         ]
 

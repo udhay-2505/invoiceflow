@@ -278,7 +278,7 @@ export default function InvoiceDetailPage() {
               </dl>
             </Card>
 
-            {hasLines && <LineItemsSection invoice={invoice} />}
+            {hasLines && <LineItemsSection invoice={invoice} readOnly={pending} />}
 
             {/* Manually created invoices have no source document. */}
             {(invoice.documents.length > 0 || !hasLines) && (

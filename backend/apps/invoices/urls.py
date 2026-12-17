@@ -8,11 +8,13 @@ from apps.invoices.portal_views import (
     InvoicePortalRazorpayOrderView,
     InvoicePortalView,
 )
+from apps.invoices.recurring_views import RecurringInvoiceViewSet
 from apps.invoices.views import InvoiceViewSet
 
 router = DefaultRouter()
 router.include_root_view = False
 router.register("invoices", InvoiceViewSet, basename="invoice")
+router.register("recurring-invoices", RecurringInvoiceViewSet, basename="recurring-invoice")
 
 urlpatterns = [
     *router.urls,
