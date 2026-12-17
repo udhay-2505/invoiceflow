@@ -50,6 +50,11 @@ def create_order(amount_paise: int, receipt: str) -> dict:
     )
 
 
+def fetch_payment(payment_id: str) -> dict:
+    """The payment as Razorpay holds it (id, order_id, status, amount, currency, ...)."""
+    return get_client().payment.fetch(payment_id)
+
+
 def _hmac_matches(secret: str, message: bytes, signature: str) -> bool:
     if not secret or not signature:
         return False

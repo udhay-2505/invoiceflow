@@ -22,6 +22,10 @@ import { InvoiceForm } from './InvoiceForm'
 import { InvoiceLifecycleActions } from './InvoiceLifecycleActions'
 import { LineItemsSection } from './LineItemsSection'
 import { PaymentsSection } from './PaymentsSection'
+import { canCollectOnline } from './onlinePayment'
+import { CollectPaymentButton } from './PayNowButton'
+import { useMe } from '../../hooks/useAuth'
+import { useWorkspaceSettings } from '../../hooks/useSettings'
 
 /** Placeholder with the page's two-column shape. */
 function DetailSkeleton() {
@@ -64,6 +68,8 @@ export default function InvoiceDetailPage() {
   const unarchive = useSetInvoiceArchived()
   const { data: invoice, isPending, isError, error } = useInvoice(id)
   const update = useUpdateInvoice(id!)
+  const workspaceName = useMe().data?.workspace.name ?? ''
+  const razorpayEnabled = useWorkspaceSettings().data?.razorpay_enabled ?? false
   const [editing, setEditing] = useState(false)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [pdfBusy, setPdfBusy] = useState(false)
@@ -300,6 +306,13 @@ export default function InvoiceDetailPage() {
                 <CardHeader titleId="invoice-actions-title" title="Actions" />
                 <div className="ui-card-body detail-actions">
                   <SendInvoiceButton invoice={invoice} />
+                  {canCollectOnline(invoice) && (
+                    <CollectPaymentButton
+                      invoice={invoice}
+                      workspaceName={workspaceName}
+                      razorpayEnabled={razorpayEnabled}
+                    />
+                  )}
                   <Button
                     icon={<Download size={14} aria-hidden="true" />}
                     loading={pdfBusy}

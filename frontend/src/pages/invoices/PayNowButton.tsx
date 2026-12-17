@@ -2,11 +2,25 @@ import { useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../api/client'
-import { createPortalRazorpayOrder, verifyPortalPayment } from '../../api/invoices'
-import type { RazorpayPaymentResponse } from '../../types/api'
+import {
+  createInvoiceRazorpayOrder,
+  createPortalRazorpayOrder,
+  verifyInvoicePayment,
+  verifyPortalPayment,
+} from '../../api/invoices'
+import { INVOICES_KEY } from '../../hooks/useInvoices'
+import { paymentsKey } from '../../hooks/usePayments'
+import type {
+  CheckoutVerification,
+  Invoice,
+  RazorpayOrderDetails,
+  RazorpayPaymentResponse,
+} from '../../types/api'
 
 const CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js'
 const NOT_ENABLED = 'Online payments are not enabled. Please contact us to pay via bank transfer or UPI.'
+const NOT_ENABLED_STAFF =
+  'Online payments are off. Set RAZORPAY_ENABLED=true and the Razorpay keys on the server (see Settings → Online Payments).'
 
 interface RazorpayCheckout {
   open: () => void
@@ -14,6 +28,7 @@ interface RazorpayCheckout {
 
 interface RazorpayOptions {
   key: string
+  /** Integer paise: Razorpay Checkout takes the amount in the currency's smallest unit. */
   amount: number
   currency: string
   order_id: string
@@ -33,7 +48,7 @@ declare global {
 
 let checkoutScript: Promise<void> | null = null
 
-/** Load Razorpay Checkout once, on first use (not on every portal visit). */
+/** Load Razorpay Checkout once, on first use (not on every page visit). */
 function loadCheckout(): Promise<void> {
   if (window.Razorpay) return Promise.resolve()
   checkoutScript ??= new Promise<void>((resolve, reject) => {
@@ -51,12 +66,119 @@ function loadCheckout(): Promise<void> {
   return checkoutScript
 }
 
+type Message = { text: string; tone: 'success' | 'info' | 'error' }
+
 /**
- * Portal "Pay Now" (always shown while something is due). When online payment is off it
- * only shows how else to pay; otherwise it creates a Razorpay order for the balance, opens Razorpay Checkout,
- * and on success has the server check the signature. The payment itself is recorded by
- * Razorpay's webhook, so the page refreshes a few times to pick it up.
+ * Opens Razorpay Checkout for an invoice's balance. The server creates the order (amount in
+ * integer paise, passed to Checkout unchanged), and on success checks the signature,
+ * confirms the payment with Razorpay and records it. If Razorpay hasn't confirmed the
+ * capture yet, its webhook records it shortly: `onVerified(false)` lets the caller refresh.
  */
+function RazorpayCheckoutButton({
+  label,
+  enabled,
+  disabledMessage,
+  createOrder,
+  verify,
+  onVerified,
+  payeeName,
+  description,
+  successText,
+}: {
+  label: string
+  enabled: boolean
+  disabledMessage: string
+  createOrder: () => Promise<RazorpayOrderDetails>
+  verify: (response: RazorpayPaymentResponse) => Promise<CheckoutVerification>
+  onVerified: (recorded: boolean) => void
+  payeeName: string
+  description: string
+  successText: (recorded: boolean) => string
+}) {
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<Message | null>(null)
+
+  const handlePaymentSuccess = async (response: RazorpayPaymentResponse) => {
+    try {
+      const result = await verify(response)
+      setMessage({ text: successText(result.recorded), tone: 'success' })
+      onVerified(result.recorded)
+    } catch (error) {
+      setMessage({ text: errorMessage(error), tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleClick = async () => {
+    if (busy) return
+    if (!enabled) {
+      // Shown even when online payment is off: explain instead of starting a payment.
+      setMessage({ text: disabledMessage, tone: 'info' })
+      return
+    }
+    setBusy(true)
+    setMessage(null)
+    try {
+      const order = await createOrder()
+      await loadCheckout()
+      if (!window.Razorpay) throw new Error("Couldn't load the payment window.")
+      const checkout = new window.Razorpay({
+        key: order.key_id,
+        amount: order.amount_paise,
+        currency: order.currency,
+        order_id: order.razorpay_order_id,
+        name: payeeName,
+        description,
+        handler: (response) => void handlePaymentSuccess(response),
+        prefill: order.prefill_email ? { email: order.prefill_email } : undefined,
+        theme: { color: '#1e3a5f' },
+        modal: { ondismiss: () => setBusy(false) }, // closed without paying: nothing to do
+      })
+      checkout.open()
+    } catch (error) {
+      const text = !axios.isAxiosError(error) && error instanceof Error ? error.message : errorMessage(error)
+      setMessage({ text, tone: 'error' })
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="btn-primary" disabled={busy} onClick={() => void handleClick()}>
+        {busy ? (
+          <>
+            <span className="spinner" aria-hidden="true" />
+            Opening payment…
+          </>
+        ) : (
+          label
+        )}
+      </button>
+      {message && (
+        <p
+          className={message.tone === 'error' ? 'form-error' : `portal-banner portal-banner-${message.tone}`}
+          role={message.tone === 'error' ? 'alert' : 'status'}
+        >
+          {message.text}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Refetch now, and a few more times in case the webhook records the payment a bit later. */
+function useRefreshSoon(refresh: () => void) {
+  const timers = useRef<number[]>([])
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
+  return (recorded: boolean) => {
+    refresh()
+    if (recorded) return
+    for (const delay of [3000, 8000, 20000]) timers.current.push(window.setTimeout(refresh, delay))
+  }
+}
+
+/** Client portal "Pay now" (shown while something is due). */
 export function PayNowButton({
   token,
   workspaceName,
@@ -70,83 +192,57 @@ export function PayNowButton({
   razorpayEnabled: boolean
 }) {
   const queryClient = useQueryClient()
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ text: string; tone: 'success' | 'info' | 'error' } | null>(null)
-  const timers = useRef<number[]>([])
-
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
-
-  const refreshSoon = () => {
-    const refresh = () => queryClient.invalidateQueries({ queryKey: ['invoice-portal', token] })
-    void refresh()
-    for (const delay of [3000, 8000, 20000]) timers.current.push(window.setTimeout(refresh, delay))
-  }
-
-  const handlePaymentSuccess = async (response: RazorpayPaymentResponse) => {
-    try {
-      await verifyPortalPayment(token, response)
-      setMessage({ text: 'Payment successful! Thank you.', tone: 'success' })
-      refreshSoon()
-    } catch (error) {
-      setMessage({ text: errorMessage(error), tone: 'error' })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handlePayNow = async () => {
-    if (busy) return
-    if (!razorpayEnabled) {
-      // Shown even when online payment is off: explain instead of starting a payment.
-      setMessage({ text: NOT_ENABLED, tone: 'info' })
-      return
-    }
-    setBusy(true)
-    setMessage(null)
-    try {
-      const order = await createPortalRazorpayOrder(token)
-      await loadCheckout()
-      if (!window.Razorpay) throw new Error("Couldn't load the payment window.")
-      const checkout = new window.Razorpay({
-        key: order.key_id,
-        amount: order.amount_paise,
-        currency: order.currency,
-        order_id: order.razorpay_order_id,
-        name: workspaceName,
-        description: invoiceNumber ? `Invoice ${invoiceNumber}` : 'Invoice',
-        handler: (response) => void handlePaymentSuccess(response),
-        prefill: order.prefill_email ? { email: order.prefill_email } : undefined,
-        theme: { color: '#6366f1' },
-        modal: { ondismiss: () => setBusy(false) }, // closed without paying: nothing to do
-      })
-      checkout.open()
-    } catch (error) {
-      const text = !axios.isAxiosError(error) && error instanceof Error ? error.message : errorMessage(error)
-      setMessage({ text, tone: 'error' })
-      setBusy(false)
-    }
-  }
-
+  const refreshSoon = useRefreshSoon(
+    () => void queryClient.invalidateQueries({ queryKey: ['invoice-portal', token] }),
+  )
   return (
-    <>
-      <button type="button" className="btn-primary" disabled={busy} onClick={() => void handlePayNow()}>
-        {busy ? (
-          <>
-            <span className="spinner" aria-hidden="true" />
-            Opening payment…
-          </>
-        ) : (
-          'Pay now'
-        )}
-      </button>
-      {message && (
-        <p
-          className={message.tone === 'error' ? 'form-error' : `portal-banner portal-banner-${message.tone}`}
-          role={message.tone === 'error' ? 'alert' : 'status'}
-        >
-          {message.text}
-        </p>
-      )}
-    </>
+    <RazorpayCheckoutButton
+      label="Pay now"
+      enabled={razorpayEnabled}
+      disabledMessage={NOT_ENABLED}
+      createOrder={() => createPortalRazorpayOrder(token)}
+      verify={(response) => verifyPortalPayment(token, response)}
+      onVerified={refreshSoon}
+      payeeName={workspaceName}
+      description={invoiceNumber ? `Invoice ${invoiceNumber}` : 'Invoice'}
+      successText={() => 'Payment successful! Thank you.'}
+    />
+  )
+}
+
+/** In-app "Collect payment": take the client's payment through Razorpay Checkout here
+ *  (e.g. on a call). Owner/admin only on the server. */
+export function CollectPaymentButton({
+  invoice,
+  workspaceName,
+  razorpayEnabled,
+}: {
+  invoice: Invoice
+  workspaceName: string
+  razorpayEnabled: boolean
+}) {
+  const queryClient = useQueryClient()
+  const refreshSoon = useRefreshSoon(() => {
+    void queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'detail', invoice.id] })
+    void queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'list'] })
+    void queryClient.invalidateQueries({ queryKey: paymentsKey(invoice.id) })
+    void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+  })
+  return (
+    <RazorpayCheckoutButton
+      label="Collect payment"
+      enabled={razorpayEnabled}
+      disabledMessage={NOT_ENABLED_STAFF}
+      createOrder={() => createInvoiceRazorpayOrder(invoice.id)}
+      verify={(response) => verifyInvoicePayment(invoice.id, response)}
+      onVerified={refreshSoon}
+      payeeName={workspaceName}
+      description={invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : 'Invoice'}
+      successText={(recorded) =>
+        recorded
+          ? 'Payment received and recorded.'
+          : 'Payment received. It will appear in the payments list in a moment.'
+      }
+    />
   )
 }

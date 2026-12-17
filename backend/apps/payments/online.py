@@ -1,9 +1,14 @@
 """Online payments via Razorpay (Phase 14): order creation and webhook processing.
 
-Flow: the client clicks Pay Now on the invoice portal -> we create a Razorpay order for the
-invoice's balance -> Razorpay Checkout takes the payment -> Razorpay calls our webhook
-(payment.captured) -> after verifying its signature we record a Payment. The checkout's own
-success callback is only signature-checked, never trusted to record money.
+Flow: Pay Now (client portal) or Collect payment (in the app) -> we create a Razorpay order
+for the invoice's balance -> Razorpay Checkout takes the payment -> two ways in, both ending
+in handle_payment_captured():
+  * Checkout's success callback: we check its signature, then FETCH the payment from
+    Razorpay's API and record it only if Razorpay says it is captured for that order. The
+    browser's word is never trusted for money; this makes payments show at once, and works
+    where Razorpay can't reach the webhook (localhost).
+  * Razorpay's webhook (payment.captured), signature-checked: records it if the callback
+    didn't (closed tab, payment captured later).
 
 Idempotency: one Payment per Razorpay payment id (its idempotency_key is a UUID derived
 from that id), and an order already marked paid is skipped. Duplicate or retried webhook
@@ -207,3 +212,38 @@ def handle_payment_captured(entity: dict) -> str:
             workspace=order.workspace,
         )
     return "recorded" if created else "already_processed"
+
+
+def confirm_checkout_payment(
+    invoice: Invoice, razorpay_order_id: str, razorpay_payment_id: str, razorpay_signature: str
+) -> str:
+    """Checkout's success callback for `invoice`.
+
+    Returns invalid (bad signature, or the order isn't this invoice's) | recorded |
+    already_processed (the webhook got there first) | pending (not captured yet, or Razorpay
+    couldn't be reached: the webhook will record it) | mismatch.
+    """
+    belongs = RazorpayOrder.objects.filter(
+        workspace_id=invoice.workspace_id, invoice=invoice, razorpay_order_id=razorpay_order_id
+    ).exists()
+    if not belongs or not razorpay_service.verify_signature(
+        razorpay_order_id, razorpay_payment_id, razorpay_signature
+    ):
+        return "invalid"
+    try:
+        entity = razorpay_service.fetch_payment(razorpay_payment_id)
+    except Exception as exc:  # noqa: BLE001 — network/auth/API errors from the SDK
+        logger.warning(
+            "Razorpay payment fetch failed for %s: %s (left to the webhook)",
+            razorpay_payment_id,
+            type(exc).__name__,
+        )
+        return "pending"
+    if entity.get("order_id") != razorpay_order_id or entity.get("id") != razorpay_payment_id:
+        logger.warning(
+            "Razorpay payment %s doesn't belong to order %s", razorpay_payment_id, razorpay_order_id
+        )
+        return "invalid"
+    if entity.get("status") != "captured":
+        return "pending"
+    return handle_payment_captured(entity)

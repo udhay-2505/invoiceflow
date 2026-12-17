@@ -248,7 +248,7 @@ class TestPortal:
         token = portal_token(receivable["id"])
         assert api_client.post(f"/api/invoice-portal/{token}/razorpay-order/").status_code == 503
 
-    def test_callback_verifies_signature_but_records_nothing(
+    def test_callback_records_nothing_when_razorpay_unreachable(
         self, api_client, receivable, enabled, gateway
     ):
         token = portal_token(receivable["id"])
@@ -257,10 +257,12 @@ class TestPortal:
         url = f"/api/invoice-portal/{token}/payment-callback/"
         body = {"razorpay_order_id": "order_TEST1", "razorpay_payment_id": "pay_9"}
         ok = api_client.post(url, {**body, "razorpay_signature": good}, format="json")
-        assert ok.status_code == 200 and ok.json()["data"] == {"status": "verified"}
+        # Razorpay can't be asked (the autouse fixture blocks the API): left to the webhook.
+        assert ok.status_code == 200
+        assert ok.json()["data"] == {"status": "verified", "recorded": False}
         bad = api_client.post(url, {**body, "razorpay_signature": "0" * 64}, format="json")
         assert bad.status_code == 400
-        assert not Payment.objects.exists()  # only the webhook records payments
+        assert not Payment.objects.exists()
 
     def test_callback_rejects_another_invoices_order(
         self, api_client, receivable, make_confirmed_invoice, enabled, gateway
@@ -371,3 +373,117 @@ class TestSettings:
         assert data["razorpay_key_id_masked"] == "rzp_test_••••1234"
         body = response.content.decode()
         assert KEY_SECRET not in body and WEBHOOK_SECRET not in body and KEY_ID not in body
+
+
+# --- Checkout callback records the payment once Razorpay confirms it ----------------------
+
+
+def checkout_body(order_id="order_TEST1", payment_id="pay_CB1") -> dict:
+    signature = hmac.new(
+        KEY_SECRET.encode(), f"{order_id}|{payment_id}".encode(), hashlib.sha256
+    ).hexdigest()
+    return {
+        "razorpay_order_id": order_id,
+        "razorpay_payment_id": payment_id,
+        "razorpay_signature": signature,
+    }
+
+
+def razorpay_payment(order_id="order_TEST1", payment_id="pay_CB1", **overrides) -> dict:
+    return {
+        "id": payment_id,
+        "order_id": order_id,
+        "status": "captured",
+        "amount": 100000,
+        "currency": "INR",
+        **overrides,
+    }
+
+
+class TestCheckoutCallbackRecords:
+    def _portal_order(self, api_client, receivable):
+        token = portal_token(receivable["id"])
+        api_client.post(f"/api/invoice-portal/{token}/razorpay-order/")
+        return f"/api/invoice-portal/{token}/payment-callback/"
+
+    def test_portal_callback_records_and_marks_paid(
+        self, api_client, auth_client, receivable, enabled, gateway
+    ):
+        url = self._portal_order(api_client, receivable)
+        with mock.patch(
+            "services.razorpay_service.fetch_payment", return_value=razorpay_payment()
+        ) as fetch:
+            response = api_client.post(url, checkout_body(), format="json")
+        fetch.assert_called_once_with("pay_CB1")
+        assert response.json()["data"] == {"status": "verified", "recorded": True}
+        payment = Payment.objects.get()
+        assert payment.amount_paise == 100000  # integer paise, the order's amount
+        assert payment.method == Payment.Method.ONLINE and payment.reference == "pay_CB1"
+        invoice = auth_client.get(f"/api/invoices/{receivable['id']}/").json()["data"]
+        assert invoice["payment_status"] == "paid"
+        assert RazorpayOrder.objects.get().status == RazorpayOrder.Status.PAID
+
+        # The webhook arriving afterwards doesn't record it twice.
+        response = post_webhook(api_client, captured_event("order_TEST1", "pay_CB1"))
+        assert response.status_code == 200
+        assert Payment.objects.count() == 1
+
+    def test_not_captured_yet_is_left_to_the_webhook(
+        self, api_client, receivable, enabled, gateway
+    ):
+        url = self._portal_order(api_client, receivable)
+        with mock.patch(
+            "services.razorpay_service.fetch_payment",
+            return_value=razorpay_payment(status="authorized"),
+        ):
+            response = api_client.post(url, checkout_body(), format="json")
+        assert response.json()["data"] == {"status": "verified", "recorded": False}
+        assert not Payment.objects.exists()
+
+    def test_payment_of_another_order_is_rejected(self, api_client, receivable, enabled, gateway):
+        url = self._portal_order(api_client, receivable)
+        with mock.patch(
+            "services.razorpay_service.fetch_payment",
+            return_value=razorpay_payment(order_id="order_OTHER"),
+        ):
+            response = api_client.post(url, checkout_body(), format="json")
+        assert response.status_code == 400
+        assert not Payment.objects.exists()
+
+    def test_amount_mismatch_is_not_recorded(self, api_client, receivable, enabled, gateway):
+        url = self._portal_order(api_client, receivable)
+        with mock.patch(
+            "services.razorpay_service.fetch_payment",
+            return_value=razorpay_payment(amount=100),
+        ):
+            response = api_client.post(url, checkout_body(), format="json")
+        assert response.json()["data"]["recorded"] is False
+        assert not Payment.objects.exists()
+
+    def test_in_app_collect_payment(self, auth_client, receivable, enabled, gateway):
+        order = auth_client.post(f"/api/invoices/{receivable['id']}/razorpay-order/").json()
+        assert order["data"]["amount_paise"] == 100000
+        with mock.patch("services.razorpay_service.fetch_payment", return_value=razorpay_payment()):
+            response = auth_client.post(
+                f"/api/invoices/{receivable['id']}/razorpay-verify/",
+                checkout_body(),
+                format="json",
+            )
+        assert response.status_code == 200, response.json()
+        assert response.json()["data"]["recorded"] is True
+        detail = auth_client.get(f"/api/invoices/{receivable['id']}/").json()["data"]
+        assert detail["payment_status"] == "paid"
+        # The invoice's transaction history lists it.
+        payments = auth_client.get(f"/api/invoices/{receivable['id']}/payments/")
+        assert payments.status_code == 200
+        assert "pay_CB1" in payments.content.decode()
+
+    def test_in_app_verify_is_workspace_scoped(
+        self, auth_client, other_client, receivable, enabled, gateway
+    ):
+        auth_client.post(f"/api/invoices/{receivable['id']}/razorpay-order/")
+        response = other_client.post(
+            f"/api/invoices/{receivable['id']}/razorpay-verify/", checkout_body(), format="json"
+        )
+        assert response.status_code == 403
+        assert not Payment.objects.exists()

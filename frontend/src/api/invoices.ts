@@ -2,6 +2,7 @@ import axios from 'axios'
 import type {
   EmailLogEntry,
   PortalInvoice,
+  CheckoutVerification,
   RazorpayOrderDetails,
   RazorpayPaymentResponse,
   SendResult,
@@ -207,7 +208,30 @@ export async function createPortalRazorpayOrder(token: string): Promise<Razorpay
   return data.data
 }
 
-/** Ask the server to check Checkout's signature (the webhook records the payment). */
-export async function verifyPortalPayment(token: string, body: RazorpayPaymentResponse): Promise<void> {
-  await api.post(`/invoice-portal/${encodeURIComponent(token)}/payment-callback/`, body)
+/** Checkout's success callback: the server checks the signature, confirms the payment with
+ *  Razorpay and records it (or leaves it to the webhook if not captured yet). */
+export async function verifyPortalPayment(
+  token: string,
+  body: RazorpayPaymentResponse,
+): Promise<CheckoutVerification> {
+  const { data } = await api.post<ApiSuccess<CheckoutVerification>>(
+    `/invoice-portal/${encodeURIComponent(token)}/payment-callback/`,
+    body,
+  )
+  return data.data
+}
+
+/** In-app "Collect payment": a Razorpay order for the invoice's balance (owner/admin). */
+export async function createInvoiceRazorpayOrder(id: string): Promise<RazorpayOrderDetails> {
+  const { data } = await api.post<ApiSuccess<RazorpayOrderDetails>>(`/invoices/${id}/razorpay-order/`)
+  return data.data
+}
+
+/** In-app Checkout callback; same checks and recording as the portal's. */
+export async function verifyInvoicePayment(
+  id: string,
+  body: RazorpayPaymentResponse,
+): Promise<CheckoutVerification> {
+  const { data } = await api.post<ApiSuccess<CheckoutVerification>>(`/invoices/${id}/razorpay-verify/`, body)
+  return data.data
 }

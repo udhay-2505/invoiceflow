@@ -124,6 +124,7 @@ class InvoiceViewSet(
                                         email_not_configured on the console backend, where
                                         nothing is sent or recorded
     POST   /api/invoices/{id}/razorpay-order/  Razorpay order for the balance (Phase 14)
+    POST   /api/invoices/{id}/razorpay-verify/ Checkout callback: verify and record the payment
     GET    /api/invoices/{id}/email-log/  invoice emails and automated reminders sent
     PUT    /api/invoices/{id}/line-items/  replace the lines and recompute the totals; 405
                                         while archived; 409 if the new total is below the
@@ -356,6 +357,15 @@ class InvoiceViewSet(
                 {"error": {"message": exc.message, "code": exc.code}}, status=exc.status
             )
         return Response(online.order_payload(order))
+
+    @action(detail=True, methods=["post"], url_path="razorpay-verify")
+    def razorpay_verify(self, request: Request, pk=None) -> Response:
+        """In-app Collect payment: Checkout's success callback (same checks as the portal)."""
+        from apps.invoices.portal_views import checkout_callback_response
+
+        response = checkout_callback_response(self.get_object(), request.data)
+        response.enveloped = True  # already {"data": …} / {"error": …}
+        return response
 
     @action(detail=True, methods=["get"], url_path="email-log")
     def email_log(self, request: Request, pk=None) -> Response:

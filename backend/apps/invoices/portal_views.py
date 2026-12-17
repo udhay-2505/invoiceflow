@@ -4,8 +4,8 @@ GET /api/invoice-portal/{token}/        invoice details (no internal ids)
 GET /api/invoice-portal/{token}/logo/   the sender's logo
 GET /api/invoice-portal/{token}/pdf/    the branded invoice PDF
 POST /api/invoice-portal/{token}/razorpay-order/     Razorpay order for the balance
-POST /api/invoice-portal/{token}/payment-callback/   checks Checkout's signature only (the
-                                                     webhook records the payment)
+POST /api/invoice-portal/{token}/payment-callback/   checks Checkout's signature, confirms
+                                                     the payment with Razorpay and records it
 """
 
 from __future__ import annotations
@@ -21,10 +21,8 @@ from apps.auth_ext.views import PublicAPIView
 from apps.invoices import portal
 from apps.invoices.pdf import render_invoice_pdf
 from apps.payments import online
-from apps.payments.models import RazorpayOrder
 from apps.workspaces.logo import logo_response
 from apps.workspaces.portal import link_error_response
-from services import razorpay_service
 
 
 def gone(exc=None) -> Response:
@@ -87,29 +85,38 @@ class InvoicePortalRazorpayOrderView(PublicAPIView):
 
 
 class InvoicePortalPaymentCallbackView(PublicAPIView):
-    """Checkout's success handler posts here. Only the signature is checked, so the page can
-    say "payment successful"; the Payment itself is recorded by the verified webhook."""
+    """Checkout's success handler posts here. The signature is checked, then the payment is
+    confirmed with Razorpay's API and recorded (apps.payments.online); the webhook records it
+    otherwise."""
 
     def post(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
         except portal.InvalidInvoiceToken as exc:
             return gone(exc)
-        data = request.data if isinstance(request.data, dict) else {}
-        order_id = str(data.get("razorpay_order_id") or "")
-        payment_id = str(data.get("razorpay_payment_id") or "")
-        signature = str(data.get("razorpay_signature") or "")
-        belongs = RazorpayOrder.objects.filter(
-            workspace_id=invoice.workspace_id, invoice=invoice, razorpay_order_id=order_id
-        ).exists()
-        if not belongs or not razorpay_service.verify_signature(order_id, payment_id, signature):
-            return Response(
-                {
-                    "error": {
-                        "message": "The payment could not be verified.",
-                        "code": "invalid_signature",
-                    }
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return Response({"data": {"status": "verified"}})
+        return checkout_callback_response(invoice, request.data)
+
+
+def checkout_callback_response(invoice, data) -> Response:
+    """Shared by the portal and the in-app callback: 400 if the signature or order is wrong,
+    else {"status": "verified", "recorded": bool}. recorded=False means Razorpay hasn't
+    confirmed the capture yet; the webhook will record it."""
+    data = data if isinstance(data, dict) else {}
+    outcome = online.confirm_checkout_payment(
+        invoice,
+        str(data.get("razorpay_order_id") or ""),
+        str(data.get("razorpay_payment_id") or ""),
+        str(data.get("razorpay_signature") or ""),
+    )
+    if outcome == "invalid":
+        return Response(
+            {
+                "error": {
+                    "message": "The payment could not be verified.",
+                    "code": "invalid_signature",
+                }
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    recorded = outcome in ("recorded", "already_processed")
+    return Response({"data": {"status": "verified", "recorded": recorded}})

@@ -28,6 +28,16 @@ def _no_real_ai_calls(settings):
     settings.GEMINI_API_KEY = ""
 
 
+@pytest.fixture(autouse=True)
+def _online_payments_off(settings):
+    """Online payments start off whatever the developer's .env says; Razorpay tests turn
+    them on with their own `enabled` fixture and test keys."""
+    settings.RAZORPAY_ENABLED = False
+    settings.RAZORPAY_KEY_ID = ""
+    settings.RAZORPAY_KEY_SECRET = ""
+    settings.RAZORPAY_WEBHOOK_SECRET = ""
+
+
 @pytest.fixture
 def api_client() -> APIClient:
     return APIClient()

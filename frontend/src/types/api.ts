@@ -552,6 +552,13 @@ export interface RazorpayPaymentResponse {
   razorpay_signature: string
 }
 
+/** Answer to Checkout's success callback. recorded=false: Razorpay hasn't confirmed the
+ *  capture yet; the webhook records the payment shortly. */
+export interface CheckoutVerification {
+  status: 'verified'
+  recorded: boolean
+}
+
 export interface TaxRate {
   id: string
   name: string
