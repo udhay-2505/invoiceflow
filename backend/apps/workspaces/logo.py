@@ -2,12 +2,14 @@
 
 Stored through StorageBackend under logos/{workspace_id}/{uuid}.ext (the uploaded filename
 never becomes part of the key). 2 MB max; JPEG, PNG or WebP, checked from the file's
-bytes (python-magic) and decoded with Pillow so a broken image can't reach a PDF.
+bytes (python-magic; by extension where libmagic isn't installed, e.g. Railway) and decoded
+with Pillow, whose detected format is the type stored, so a broken image can't reach a PDF.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
@@ -23,7 +25,13 @@ logger = logging.getLogger(__name__)
 MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2097152
 LOGO_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_LOGO_PIXELS = 4096  # per side
-CONTENT_TYPE_BY_EXT = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+CONTENT_TYPE_BY_EXT = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+MIME_BY_PIL_FORMAT = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 
 
 class LogoRejected(ValueError):
@@ -39,16 +47,25 @@ def validate_logo(file: UploadedFile | None) -> str:
     if file.size == 0:
         raise LogoRejected("The file is empty.")
     mime = sniff_mime_type(file)
+    if mime == "application/octet-stream":  # no libmagic (e.g. Railway): go by the extension
+        ext = os.path.splitext(file.name or "")[1].lower()
+        mime = CONTENT_TYPE_BY_EXT.get(ext, mime)
     if mime not in LOGO_MIME_TYPES:
         raise LogoRejected("Upload a JPG, PNG or WebP image.")
     try:
         with Image.open(file) as image:
             width, height = image.size
+            image_format = image.format
             image.verify()
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise LogoRejected("This image couldn't be read. Try another file.") from exc
     finally:
         file.seek(0)
+    # The decoded content decides: catches a non-JPG/PNG/WebP image with a matching
+    # extension, and stores a misnamed file (a PNG called .jpg) under its real type.
+    mime = MIME_BY_PIL_FORMAT.get(image_format or "")
+    if mime is None:
+        raise LogoRejected("Upload a JPG, PNG or WebP image.")
     if width > MAX_LOGO_PIXELS or height > MAX_LOGO_PIXELS:
         raise LogoRejected(f"Use an image up to {MAX_LOGO_PIXELS}×{MAX_LOGO_PIXELS} pixels.")
     return mime

@@ -197,6 +197,10 @@ class TestLogo:
         broken = image_bytes()[:200]  # valid JPEG header, truncated body
         assert upload_logo(auth_client, broken).status_code == 422
 
+    def test_misnamed_image_is_stored_as_its_real_type(self, auth_client, user):
+        assert upload_logo(auth_client, image_bytes("PNG"), "logo.jpg").status_code == 201
+        assert Workspace.objects.get(pk=user.profile.workspace.pk).logo.endswith(".png")
+
     def test_serve_without_logo_is_404_and_requires_login(self, auth_client, api_client):
         assert auth_client.get(SERVE).status_code == 404
         assert api_client.get(SERVE).status_code == 401
@@ -372,3 +376,41 @@ def test_country_alone_is_not_an_address(user):
     assert ws.country == "IN" and ws.full_address == ""
     ws.city = "Pune"
     assert ws.full_address == "Pune\nIndia"
+
+
+class TestLogoWithoutLibmagic:
+    """Railway has no libmagic: every sniff is application/octet-stream, so the extension
+    decides the first check and Pillow confirms the content."""
+
+    @pytest.fixture(autouse=True)
+    def _no_libmagic(self, monkeypatch):
+        monkeypatch.setattr("apps.documents.services._magic_available", False)
+
+    @pytest.mark.parametrize(
+        ("fmt", "name", "suffix"),
+        [
+            ("JPEG", "logo.jpg", ".jpg"),
+            ("JPEG", "LOGO.JPEG", ".jpg"),
+            ("PNG", "logo.png", ".png"),
+            ("WEBP", "logo.webp", ".webp"),
+        ],
+    )
+    def test_jpg_png_webp_accepted(self, auth_client, user, fmt, name, suffix):
+        response = upload_logo(auth_client, image_bytes(fmt), name, "application/octet-stream")
+        assert response.status_code == 201, response.json()
+        assert Workspace.objects.get(pk=user.profile.workspace.pk).logo.endswith(suffix)
+
+    def test_other_extension_is_rejected(self, auth_client):
+        response = upload_logo(auth_client, image_bytes("PNG"), "logo.txt", "text/plain")
+        assert response.status_code == 422
+        assert "JPG, PNG or WebP" in response.json()["error"]["fields"]["logo"][0]
+
+    def test_other_image_format_named_png_is_rejected(self, auth_client):
+        response = upload_logo(auth_client, image_bytes("GIF"), "logo.png", "image/png")
+        assert response.status_code == 422
+        assert "JPG, PNG or WebP" in response.json()["error"]["fields"]["logo"][0]
+
+    def test_non_image_named_jpg_is_rejected(self, auth_client, user):
+        response = upload_logo(auth_client, b"%PDF-1.4\n%%EOF\n", "logo.jpg", "image/jpeg")
+        assert response.status_code == 422
+        assert Workspace.objects.get(pk=user.profile.workspace.pk).logo == ""
