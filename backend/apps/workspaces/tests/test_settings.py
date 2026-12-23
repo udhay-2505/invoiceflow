@@ -41,6 +41,8 @@ class TestSettings:
             "next_bill_number", "next_estimate_number", "default_currency",
             "default_payment_terms_days", "default_tax_rate_bps", "reminder_window_days",
             "logo_url", "email_configured", "razorpay_enabled", "razorpay_key_id_masked",
+            "letterhead_tagline", "letterhead_address", "letterhead_phone", "letterhead_email",
+            "letterhead_website", "letterhead_color", "letterhead_footer",
         }  # fmt: skip
         assert set(data) == expected
         assert data["id"] == str(user.profile.workspace.id)
@@ -414,3 +416,111 @@ class TestLogoWithoutLibmagic:
         response = upload_logo(auth_client, b"%PDF-1.4\n%%EOF\n", "logo.jpg", "image/jpeg")
         assert response.status_code == 422
         assert Workspace.objects.get(pk=user.profile.workspace.pk).logo == ""
+
+
+class TestLetterhead:
+    def test_defaults(self, auth_client):
+        data = auth_client.get(SETTINGS).json()["data"]
+        assert data["letterhead_color"] == "#1a56db"
+        assert data["letterhead_tagline"] == data["letterhead_footer"] == ""
+
+    def test_save_and_clean(self, auth_client, user):
+        response = put(
+            auth_client,
+            letterhead_tagline="  Books   done right ",
+            letterhead_address="  4th Floor,  Prestige Tower \n\n 12 MG Road\nBengaluru 560001 ",
+            letterhead_phone="+91 80 4123 4567",
+            letterhead_email="billing@acme.test",
+            letterhead_website="https://acme.test",
+            letterhead_color="#0F766E",
+            letterhead_footer="Thank you for your business!",
+        )
+        assert response.status_code == 200, response.json()
+        ws = Workspace.objects.get(pk=user.profile.workspace.pk)
+        assert ws.letterhead_tagline == "Books done right"
+        assert ws.letterhead_address == "4th Floor, Prestige Tower\n12 MG Road\nBengaluru 560001"
+        assert ws.letterhead_color == "#0f766e"
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("letterhead_color", "blue"),
+            ("letterhead_color", "#12345"),
+            ("letterhead_color", "#gggggg"),
+            ("letterhead_email", "not-an-email"),
+            ("letterhead_website", "acme dot test"),
+            ("letterhead_phone", "call me"),
+            ("letterhead_tagline", "x" * 201),
+            ("letterhead_footer", "x" * 301),
+            ("letterhead_address", "\n".join(["line"] * 7)),
+        ],
+    )
+    def test_invalid_values_rejected(self, auth_client, field, value):
+        response = put(auth_client, **{field: value})
+        assert response.status_code in (400, 422)
+        assert field in response.json()["error"]["fields"]
+
+    def _pdf_text(self, content):
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(content))
+        return [page.extract_text() for page in reader.pages]
+
+    def test_pdf_uses_letterhead(self, auth_client, make_confirmed_invoice):
+        put(
+            auth_client,
+            address_line1="Old Street 1",
+            phone="+91 98200 11223",
+            gstin="27AAPFU0939F1ZV",
+            letterhead_tagline="Books done right",
+            letterhead_address="4th Floor, Prestige Tower\n12 MG Road",
+            letterhead_email="billing@acme.test",
+            letterhead_color="#0f766e",
+            letterhead_footer="Thank you for your business!",
+        )
+        invoice = make_confirmed_invoice(invoice_number="INV-88")
+        pages = self._pdf_text(auth_client.get(f"/api/invoices/{invoice['id']}/pdf/").content)
+        text = pages[0]
+        for expected in (
+            "Books done right",
+            "4th Floor, Prestige Tower",
+            "12 MG Road",
+            "billing@acme.test",
+            "+91 98200 11223",  # no letterhead phone: the business phone is used
+            "GSTIN: 27AAPFU0939F1ZV",  # tax ids stay on tax invoices
+            "TAX INVOICE",
+            "INV-88",
+            "Thank you for your business!",
+        ):
+            assert expected in text, expected
+        assert "Old Street 1" not in text  # the letterhead address replaces it
+
+    def test_footer_on_every_page(self, user):
+        from services.pdf import PdfDocument, PdfLine, render
+
+        ws = user.profile.workspace
+        ws.letterhead_footer = "Thank you for your business!"
+        lines = [PdfLine(f"Item {i}", "1", 100, 0, 0, 100) for i in range(80)]
+        pdf = render(
+            PdfDocument("TAX INVOICE", ws, "INR", [("Invoice #", "1")], "Bill to", "X", lines)
+        )
+        pages = self._pdf_text(pdf)
+        assert len(pages) > 1
+        assert all("Thank you for your business!" in page for page in pages)
+
+    def test_pdf_without_letterhead_or_details(self, user):
+        from services.pdf import PdfDocument, render
+
+        ws = user.profile.workspace
+        ws.letterhead_color = ""  # even a blank color falls back to the default
+        pdf = render(PdfDocument("ESTIMATE", ws, "INR", [], "Prepared for", None))
+        text = self._pdf_text(pdf)[0]
+        assert "ESTIMATE" in text and ws.name in text
+
+    def test_accent_text_contrast(self):
+        from reportlab.lib import colors
+
+        from services.pdf import text_color_on
+
+        assert text_color_on(colors.HexColor("#1a56db")) == colors.white
+        assert text_color_on(colors.HexColor("#facc15")) != colors.white

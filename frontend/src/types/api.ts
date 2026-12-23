@@ -523,9 +523,18 @@ export interface WorkspaceSettings {
   default_payment_terms_days: number | null
   default_tax_rate_bps: number
   reminder_window_days: number
+  /** Letterhead on invoice/estimate PDFs. Blank contact fields fall back to the profile's. */
+  letterhead_tagline: string
+  letterhead_address: string
+  letterhead_phone: string
+  letterhead_email: string
+  letterhead_website: string
+  /** Accent color, #rrggbb (default #1a56db). */
+  letterhead_color: string
+  letterhead_footer: string
   /** Authenticated URL (versioned), or null when there's no logo. */
   logo_url: string | null
-  /** True when emails are really sent (SMTP set up), not just printed to the terminal. */
+  /** True when emails are really sent (Resend key set), not just printed to the terminal. */
   email_configured: boolean
   /** Online payments (Phase 14): enabled on the server (flag + keys). */
   razorpay_enabled: boolean

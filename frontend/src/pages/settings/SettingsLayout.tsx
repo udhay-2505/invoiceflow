@@ -3,9 +3,11 @@ import { Topbar } from '../../components/layout/Topbar'
 import '../../styles/pages/settings.css'
 
 /** Settings sections, in the order of the Phase 18 spec. Branding lives in Company
- * profile (logo), payment terms in Invoice defaults, integrations in Online payments. */
+ * profile (logo) and Letterhead (PDF header, color, footer), payment terms in Invoice
+ * defaults, integrations in Online payments. */
 const SECTIONS = [
   ['/settings', 'Company profile'],
+  ['/settings/letterhead', 'Letterhead'],
   ['/settings/tax-rates', 'Tax rates'],
   ['/settings/invoice-defaults', 'Invoice defaults'],
   ['/settings/custom-fields', 'Custom fields'],

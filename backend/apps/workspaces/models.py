@@ -25,6 +25,16 @@ class Workspace(models.Model):
     phone = models.CharField(max_length=20, blank=True, default="")
     email = models.CharField(max_length=255, blank=True, default="")
     # Invoice defaults. (Renamed from base_currency in Phase 11.)
+    # Letterhead (invoice/estimate PDFs). Contact fields override the business details above
+    # on the PDF when set; blank ones fall back to them. Color is the PDF accent (#rrggbb).
+    letterhead_tagline = models.CharField(max_length=200, blank=True)
+    letterhead_address = models.TextField(blank=True)
+    letterhead_phone = models.CharField(max_length=50, blank=True)
+    letterhead_email = models.EmailField(blank=True)
+    letterhead_website = models.URLField(blank=True)
+    letterhead_color = models.CharField(max_length=7, default="#1a56db")
+    letterhead_footer = models.CharField(max_length=300, blank=True)
+
     default_currency = models.CharField(max_length=3, default="INR")
     default_payment_terms_days = models.IntegerField(null=True, blank=True)  # null = none
     default_tax_rate_bps = models.IntegerField(default=1800)  # mirrors the default tax rate

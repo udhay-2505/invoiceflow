@@ -32,6 +32,17 @@ COUNTER_LABELS = {
     "next_estimate_number": "estimate",
 }
 
+LETTERHEAD_FIELDS = [
+    "letterhead_tagline",
+    "letterhead_address",
+    "letterhead_phone",
+    "letterhead_email",
+    "letterhead_website",
+    "letterhead_color",
+    "letterhead_footer",
+]
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
 SETTINGS_FIELDS = [
     "name",
     "legal_name",
@@ -57,6 +68,7 @@ SETTINGS_FIELDS = [
     "default_payment_terms_days",
     "default_tax_rate_bps",
     "reminder_window_days",
+    *LETTERHEAD_FIELDS,
 ]
 
 LOGO_URL = "/api/workspace/logo/serve/"
@@ -129,8 +141,14 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
                 "phone",
                 "email",
                 "website",
+                "letterhead_tagline",
+                "letterhead_address",
+                "letterhead_phone",
+                "letterhead_email",
+                "letterhead_website",
+                "letterhead_footer",
             )
-        } | {"name": {"required": False}}
+        } | {"name": {"required": False}, "letterhead_color": {"required": False}}
 
     def get_logo_url(self, workspace: Workspace) -> str | None:
         return logo_url(workspace)
@@ -151,7 +169,13 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
     def validate(self, attrs: dict) -> dict:
         for field, value in list(attrs.items()):
             if isinstance(value, str):
-                attrs[field] = " ".join(value.split()) if field != "website" else value.strip()
+                if field == "letterhead_address":  # multiline: tidy each line, keep breaks
+                    lines = (" ".join(line.split()) for line in value.strip().splitlines())
+                    attrs[field] = "\n".join(line for line in lines if line)
+                elif field in ("website", "letterhead_website"):
+                    attrs[field] = value.strip()
+                else:
+                    attrs[field] = " ".join(value.split())
         return self._validate_all(attrs)
 
     def _changed(self, attrs: dict, field: str) -> bool:
@@ -180,6 +204,14 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
         check("phone", lambda v: _format(clean_phone, v))
         if attrs.get("website") and not WEBSITE_RE.match(attrs["website"]):
             errors["website"] = ["Enter a website such as https://example.com."]
+        check("letterhead_phone", lambda v: _format(clean_phone, v))
+        if "letterhead_color" in attrs:
+            if COLOR_RE.match(attrs["letterhead_color"]):
+                attrs["letterhead_color"] = attrs["letterhead_color"].lower()
+            else:
+                errors["letterhead_color"] = ["Use a hex color such as #1a56db."]
+        if "letterhead_address" in attrs and attrs["letterhead_address"].count("\n") >= 6:
+            errors["letterhead_address"] = ["Keep the address to 6 lines."]
         if "timezone" in attrs and attrs["timezone"] not in available_timezones():
             errors["timezone"] = ["Unknown timezone."]
         for prefix in ("invoice_prefix", "bill_prefix", "est_prefix"):

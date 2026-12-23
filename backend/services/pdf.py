@@ -1,25 +1,36 @@
 """Branded business-document PDFs (estimates, invoices) with ReportLab.
 
-The header carries the workspace's branding, loaded at render time: logo (if set), name,
-legal name, address, GSTIN, PAN, phone, email and website. Helvetica has no rupee glyph,
-so amounts print as "INR 1,23,456.00".
+The letterhead carries the workspace's branding, loaded at render time: logo (if set) on the
+left; name, tagline, address, GSTIN, PAN, phone, email and website on the right. Letterhead
+contact fields override the business details when set. The letterhead color is the accent
+(title bar, table header); the letterhead footer is printed on every page. Helvetica has no
+rupee glyph, so amounts print as "INR 1,23,456.00".
 """
 
 from __future__ import annotations
 
 import io
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from xml.sax.saxutils import escape
 
 from PIL import Image as PILImage
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    HRFlowable,
+    Image,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 from apps.workspaces.models import Workspace
 from services.storage import get_storage_backend
@@ -27,6 +38,9 @@ from utils.money import format_inr
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_ACCENT = "#1a56db"
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+PAGE_WIDTH = A4[0] - 36 * mm - 12  # inside the 18 mm margins and the frame's 6 pt padding
 LOGO_MAX_WIDTH = 45 * mm
 LOGO_MAX_HEIGHT = 20 * mm
 # Embedded logo size: resized to fit these pixels and stored as JPEG (keeps PDFs small).
@@ -114,14 +128,25 @@ def _logo(workspace: Workspace):
         return None
 
 
+def accent_color(workspace: Workspace) -> colors.Color:
+    value = workspace.letterhead_color or ""
+    return colors.HexColor(value if COLOR_RE.match(value) else DEFAULT_ACCENT)
+
+
+def text_color_on(background: colors.Color) -> colors.Color:
+    """White or near-black, whichever reads better on the background (any accent works)."""
+    r, g, b = background.red, background.green, background.blue
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return colors.white if luminance < 0.6 else colors.HexColor("#111827")
+
+
 def business_lines(workspace: Workspace) -> list[str]:
-    """Escaped, display-ready lines describing the business."""
-    lines = []
-    display_name = workspace.legal_name or workspace.name
-    lines.append(f"<b>{escape(display_name)}</b>")
-    if workspace.legal_name and workspace.name and workspace.name != workspace.legal_name:
-        lines.append(escape(workspace.name))
-    lines += [escape(line) for line in workspace.address_lines]
+    """Escaped, display-ready lines under the business name: address, tax ids, contact.
+    Each letterhead field replaces its business-detail counterpart when set."""
+    if workspace.letterhead_address:
+        lines = [escape(line) for line in workspace.letterhead_address.splitlines() if line]
+    else:
+        lines = [escape(line) for line in workspace.address_lines]
     ids = []
     if workspace.gstin:
         ids.append(f"GSTIN: {escape(workspace.gstin)}")
@@ -129,20 +154,107 @@ def business_lines(workspace: Workspace) -> list[str]:
         ids.append(f"PAN: {escape(workspace.pan)}")
     if ids:
         lines.append("  ·  ".join(ids))
-    contact = [escape(v) for v in (workspace.phone, workspace.email, workspace.website) if v]
+    contact = [
+        escape(value)
+        for value in (
+            workspace.letterhead_phone or workspace.phone,
+            workspace.letterhead_email or workspace.email,
+            workspace.letterhead_website or workspace.website,
+        )
+        if value
+    ]
     if contact:
         lines.append("  ·  ".join(contact))
     return lines
+
+
+def _letterhead(workspace: Workspace, styles) -> list:
+    """Logo left; name, tagline and business lines right (left-aligned with no logo)."""
+    logo = _logo(workspace)
+    align = TA_RIGHT if logo is not None else TA_LEFT
+    name_style = ParagraphStyle(
+        "lh_name",
+        parent=styles["BodyText"],
+        fontName="Helvetica-Bold",
+        fontSize=16,
+        leading=19,
+        alignment=align,
+    )
+    tagline_style = ParagraphStyle(
+        "lh_tagline",
+        parent=styles["BodyText"],
+        fontName="Helvetica-Oblique",
+        fontSize=9.5,
+        leading=12,
+        textColor=colors.HexColor("#4b5563"),
+        alignment=align,
+    )
+    lines_style = ParagraphStyle(
+        "lh_lines",
+        parent=styles["BodyText"],
+        fontSize=8.5,
+        leading=11.5,
+        alignment=align,
+    )
+    display_name = workspace.legal_name or workspace.name
+    block = [Paragraph(escape(display_name), name_style)]
+    if workspace.legal_name and workspace.name and workspace.name != workspace.legal_name:
+        block.append(Paragraph(escape(workspace.name), lines_style))
+    if workspace.letterhead_tagline:
+        block.append(Paragraph(escape(workspace.letterhead_tagline), tagline_style))
+    lines = business_lines(workspace)
+    if lines:
+        block += [Spacer(1, 2 * mm), Paragraph("<br/>".join(lines), lines_style)]
+    if logo is None:
+        return block
+    table = Table([[logo, block]], colWidths=[LOGO_MAX_WIDTH + 5 * mm, None])
+    table.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ]
+        )
+    )
+    return [table]
+
+
+def _footer_painter(text: str, styles):
+    """Draws the letterhead footer, centered under a thin line, on every page."""
+    style = ParagraphStyle(
+        "lh_footer",
+        parent=styles["BodyText"],
+        fontSize=8.5,
+        leading=11,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor("#4b5563"),
+    )
+
+    def paint(canvas, pdf):
+        paragraph = Paragraph(escape(text), style)
+        left, width = pdf.leftMargin + 6, pdf.width - 12  # the frame's padding
+        _, height = paragraph.wrap(width, 20 * mm)
+        y = 10 * mm
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#cbd5e1"))
+        canvas.setLineWidth(0.5)
+        canvas.line(left, y + height + 2.5 * mm, left + width, y + height + 2.5 * mm)
+        paragraph.drawOn(canvas, left, y)
+        canvas.restoreState()
+
+    return paint
 
 
 def render(doc: PdfDocument) -> bytes:
     styles = getSampleStyleSheet()
     body = styles["BodyText"]
     small = ParagraphStyle("small", parent=body, fontSize=8.5, leading=11, textColor=colors.grey)
-    business = ParagraphStyle("business", parent=body, fontSize=9, leading=12)
     right = ParagraphStyle("right", parent=body, alignment=TA_RIGHT)
-    title = ParagraphStyle("title", parent=styles["Title"], alignment=TA_RIGHT, fontSize=22)
     ws, cur = doc.workspace, doc.currency
+    accent = accent_color(ws)
+    on_accent = text_color_on(accent)
+    footer = (ws.letterhead_footer or "").strip()
 
     buffer = io.BytesIO()
     pdf = SimpleDocTemplate(
@@ -151,30 +263,66 @@ def render(doc: PdfDocument) -> bytes:
         leftMargin=18 * mm,
         rightMargin=18 * mm,
         topMargin=16 * mm,
-        bottomMargin=16 * mm,
+        bottomMargin=(30 if footer else 16) * mm,
         title=f"{doc.title.title()} {doc.meta[0][1] if doc.meta else ''}".strip(),
         author=ws.legal_name or ws.name,
     )
 
-    left = []
-    logo = _logo(ws)
-    if logo is not None:
-        left += [logo, Spacer(1, 3 * mm)]
-    left.append(Paragraph("<br/>".join(business_lines(ws)), business))
-    meta = "<br/>".join(f"<b>{escape(label)}</b> {escape(value)}" for label, value in doc.meta)
-    header = Table(
-        [[left, [Paragraph(escape(doc.title), title), Paragraph(meta, right)]]],
-        colWidths=[100 * mm, 74 * mm],
-    )
-    header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    story = [header, Spacer(1, 8 * mm)]
+    story = _letterhead(ws, styles)
+    story += [
+        Spacer(1, 4 * mm),
+        HRFlowable(width="100%", thickness=1.2, color=accent, spaceAfter=5 * mm),
+    ]
 
+    # Title bar: the document label ("TAX INVOICE") and its number on the accent color.
+    bar_title = ParagraphStyle(
+        "bar_title",
+        parent=body,
+        fontName="Helvetica-Bold",
+        fontSize=15,
+        leading=18,
+        textColor=on_accent,
+    )
+    bar_right = ParagraphStyle("bar_right", parent=bar_title, fontSize=11, alignment=TA_RIGHT)
+    number = doc.meta[0][1] if doc.meta else ""
+    bar = Table(
+        [[Paragraph(escape(doc.title), bar_title), Paragraph(escape(number), bar_right)]],
+        colWidths=[PAGE_WIDTH * 0.6, PAGE_WIDTH * 0.4],
+    )
+    bar.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), accent),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
+    )
+    story += [bar, Spacer(1, 5 * mm)]
+
+    # Party (left) and the document's details (right).
+    party = []
     if doc.party_name:
-        story += [
+        party = [
             Paragraph(f"<b>{escape(doc.party_label)}</b>", small),
             Paragraph(escape(doc.party_name), body),
-            Spacer(1, 6 * mm),
         ]
+    # The number is in the title bar; the rest (dates) goes here.
+    meta = "<br/>".join(f"<b>{escape(label)}</b> {escape(value)}" for label, value in doc.meta[1:])
+    details = Table([[party, Paragraph(meta, right)]], colWidths=[PAGE_WIDTH * 0.55, None])
+    details.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ]
+        )
+    )
+    story += [details, Spacer(1, 6 * mm)]
 
     rows = [["#", "Description", "Qty", "Unit price", "GST", "Disc.", "Amount"]]
     for number, line in enumerate(doc.lines, 1):
@@ -191,7 +339,7 @@ def render(doc: PdfDocument) -> bytes:
         )
     table = Table(
         rows,
-        colWidths=[8 * mm, 62 * mm, 14 * mm, 28 * mm, 14 * mm, 14 * mm, 34 * mm],
+        colWidths=[8 * mm, PAGE_WIDTH - 112 * mm, 14 * mm, 28 * mm, 14 * mm, 14 * mm, 34 * mm],
         repeatRows=1,
     )
     table.setStyle(
@@ -199,7 +347,8 @@ def render(doc: PdfDocument) -> bytes:
             [
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("FONTSIZE", (0, 0), (-1, -1), 9),
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("BACKGROUND", (0, 0), (-1, 0), accent),
+                ("TEXTCOLOR", (0, 0), (-1, 0), on_accent),
                 ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#cbd5e1")),
                 ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -232,5 +381,9 @@ def render(doc: PdfDocument) -> bytes:
                 Spacer(1, 4 * mm),
             ]
 
-    pdf.build(story)
+    if footer:
+        paint = _footer_painter(footer, styles)
+        pdf.build(story, onFirstPage=paint, onLaterPages=paint)
+    else:
+        pdf.build(story)
     return buffer.getvalue()

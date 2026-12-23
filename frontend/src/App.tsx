@@ -34,6 +34,7 @@ const AuditLogPage = lazy(() => import('./pages/settings/AuditLogPage'))
 const CompanyProfilePage = lazy(() => import('./pages/settings/CompanyProfilePage'))
 const CustomFieldsPage = lazy(() => import('./pages/settings/CustomFieldsPage'))
 const InvoiceDefaultsPage = lazy(() => import('./pages/settings/InvoiceDefaultsPage'))
+const LetterheadPage = lazy(() => import('./pages/settings/LetterheadPage'))
 const OnlinePaymentsPage = lazy(() => import('./pages/settings/OnlinePaymentsPage'))
 const TeamPage = lazy(() => import('./pages/settings/TeamPage'))
 const ExpenseListPage = lazy(() => import('./pages/expenses/ExpenseListPage'))
@@ -103,6 +104,7 @@ export default function App() {
             <Route path="/consultant" element={<ConsultantPage />} />
             <Route element={<SettingsLayout />}>
               <Route path="/settings" element={<CompanyProfilePage />} />
+              <Route path="/settings/letterhead" element={<LetterheadPage />} />
               <Route path="/settings/invoice-defaults" element={<InvoiceDefaultsPage />} />
               <Route path="/settings/tax-rates" element={<TaxRatesPage />} />
               <Route path="/settings/reminders" element={<RemindersPage />} />
