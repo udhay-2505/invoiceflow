@@ -476,3 +476,22 @@ class TestPdf:
         response = auth_client.get(f"/api/invoices/{invoice['id']}/pdf/")
         assert len(PdfReader(io.BytesIO(response.content)).pages) >= 2
         assert "300. MSCU0000299" in pdf_text(auth_client, invoice["id"])
+
+    def test_uses_the_invoice_settings_letterhead(self, auth_client, party, user):
+        workspace = user.profile.workspace
+        workspace.letterhead_tagline = "Freight forwarding & customs clearance"
+        workspace.letterhead_phone = "+91 98250 12345"
+        workspace.letterhead_website = "https://acme.example"
+        workspace.letterhead_footer = "Registered office: Plot 4, Gandhidham"
+        workspace.save()
+        shipping = {**SHIPPING, "container_numbers": [f"MSCU{n:07d}" for n in range(300)]}
+        invoice = create(auth_client, party, shipping=shipping)
+        response = auth_client.get(f"/api/invoices/{invoice['id']}/pdf/")
+        pages = [
+            " ".join(page.extract_text().split())
+            for page in PdfReader(io.BytesIO(response.content)).pages
+        ]
+        assert len(pages) >= 2
+        assert "Freight forwarding & customs clearance" in pages[0]
+        assert "+91 98250 12345" in pages[0] and "https://acme.example" in pages[0]
+        assert all("Registered office: Plot 4, Gandhidham" in page for page in pages)

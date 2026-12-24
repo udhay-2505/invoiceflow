@@ -18,7 +18,7 @@ const FIELDS = [
   'letterhead_color',
   'letterhead_footer',
 ] as const
-type LetterheadValues = Pick<WorkspaceSettings, (typeof FIELDS)[number]>
+type InvoiceSettingsValues = Pick<WorkspaceSettings, (typeof FIELDS)[number]>
 
 const DEFAULT_COLOR = '#1a56db'
 const HEX_RE = /^#[0-9a-fA-F]{6}$/
@@ -29,7 +29,7 @@ function textOn(hex: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.6 ? '#ffffff' : '#111827'
 }
 
-/** The company-profile address as the PDF prints it when no letterhead address is set. */
+/** The company-profile address as the PDF prints it when no Invoice settings address is set. */
 function profileAddress(s: WorkspaceSettings): string[] {
   let city = [s.city, s.state].filter(Boolean).join(', ')
   if (s.pincode) city = `${city} ${s.pincode}`.trim()
@@ -46,7 +46,7 @@ const validateAddress = (v: string) =>
   v.split('\n').filter((line) => line.trim()).length <= 6 || 'Keep the address to 6 lines.'
 
 /** A simple HTML mockup of the PDF's first page header, updated as you type. */
-function LetterheadPreview({ settings, values }: { settings: WorkspaceSettings; values: LetterheadValues }) {
+function InvoicePdfPreview({ settings, values }: { settings: WorkspaceSettings; values: InvoiceSettingsValues }) {
   const color = HEX_RE.test(values.letterhead_color) ? values.letterhead_color : DEFAULT_COLOR
   const accent = { '--lh-accent': color, '--lh-on-accent': textOn(color) } as CSSProperties
   const name = settings.legal_name || settings.name
@@ -62,7 +62,7 @@ function LetterheadPreview({ settings, values }: { settings: WorkspaceSettings; 
   const logo = settings.logo_url
 
   return (
-    <figure className="lh-preview" style={accent} aria-label="Letterhead preview">
+    <figure className="lh-preview" style={accent} aria-label="Invoice PDF preview">
       <div className="lh-page">
         <div className={logo ? 'lh-head lh-head-logo' : 'lh-head'}>
           {logo && <img className="lh-logo" src={logo} alt="" />}
@@ -106,11 +106,11 @@ function LetterheadPreview({ settings, values }: { settings: WorkspaceSettings; 
   )
 }
 
-function LetterheadForm({ settings }: { settings: WorkspaceSettings }) {
+function InvoiceSettingsForm({ settings }: { settings: WorkspaceSettings }) {
   const save = useUpdateSettings()
   const [formError, setFormError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const initial = Object.fromEntries(FIELDS.map((f) => [f, settings[f] ?? ''])) as LetterheadValues
+  const initial = Object.fromEntries(FIELDS.map((f) => [f, settings[f] ?? ''])) as InvoiceSettingsValues
   const {
     register,
     control,
@@ -119,8 +119,8 @@ function LetterheadForm({ settings }: { settings: WorkspaceSettings }) {
     setValue,
     reset,
     formState: { errors, isSubmitting, isDirty },
-  } = useForm<LetterheadValues>({ defaultValues: initial })
-  const values = useWatch({ control }) as LetterheadValues
+  } = useForm<InvoiceSettingsValues>({ defaultValues: initial })
+  const values = useWatch({ control }) as InvoiceSettingsValues
   const color = HEX_RE.test(values.letterhead_color ?? '') ? values.letterhead_color : DEFAULT_COLOR
 
   const onSubmit = handleSubmit(async (form) => {
@@ -128,7 +128,7 @@ function LetterheadForm({ settings }: { settings: WorkspaceSettings }) {
     setSaved(false)
     try {
       const updated = await save.mutateAsync(form)
-      reset(Object.fromEntries(FIELDS.map((f) => [f, updated[f] ?? ''])) as LetterheadValues)
+      reset(Object.fromEntries(FIELDS.map((f) => [f, updated[f] ?? ''])) as InvoiceSettingsValues)
       setSaved(true)
     } catch (error) {
       setFormError(applySettingsErrors(error, setError, FIELDS))
@@ -253,19 +253,20 @@ function LetterheadForm({ settings }: { settings: WorkspaceSettings }) {
           </button>
         </div>
       </form>
-      <LetterheadPreview settings={settings} values={{ ...initial, ...values }} />
+      <InvoicePdfPreview settings={settings} values={{ ...initial, ...values }} />
     </div>
   )
 }
 
-/** /settings/letterhead — how invoice and estimate PDFs are branded. */
-export default function LetterheadPage() {
+/** /settings/invoice-settings (formerly Letterhead) — how invoice and estimate PDFs are branded:
+ * header, accent color and footer. Stored in the workspace's letterhead_* fields. */
+export default function InvoiceSettingsPage() {
   const { data: settings, isPending, isError, error } = useWorkspaceSettings()
   return (
     <>
       <div className="page-header">
         <div>
-          <h1>Letterhead</h1>
+          <h1>Invoice settings</h1>
           <p className="muted">The header, accent color and footer on your invoice and estimate PDFs.</p>
         </div>
       </div>
@@ -274,7 +275,7 @@ export default function LetterheadPage() {
       ) : isError ? (
         <p className="form-error">{errorMessage(error)}</p>
       ) : (
-        <LetterheadForm key={settings.id} settings={settings} />
+        <InvoiceSettingsForm key={settings.id} settings={settings} />
       )}
     </>
   )

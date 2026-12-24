@@ -1,7 +1,8 @@
 """Shipping invoice PDF: the layout for invoices that have ShippingDetails.
 
 Sections, top to bottom:
-    letterhead (workspace) and title bar
+    letterhead header and title bar, shared with standard invoices (Settings > Invoice
+    settings: logo, business details, accent color; the footer text on every page)
     1 Receiver / Billed To (the invoice's party)   2 Consignee / Shipped To   (side by side)
     3 Shipment details   4 Transportation details
     5 Invoice particulars (HSN/SAC, CGST/SGST/IGST columns, as on GST invoices)
@@ -23,7 +24,6 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    HRFlowable,
     KeepTogether,
     Paragraph,
     SimpleDocTemplate,
@@ -40,13 +40,15 @@ from services.pdf import (
     PAGE_WIDTH,
     PdfDocument,
     PdfLine,
-    _footer_painter,
     _gst_line_rows,
-    _letterhead,
     accent_color,
+    build_with_footer,
+    footer_space,
+    letterhead_header,
     money,
     nice_date,
     text_color_on,
+    title_bar,
 )
 from utils.words import amount_in_words
 
@@ -159,7 +161,6 @@ def render_shipping_pdf(invoice: Invoice, details: ShippingDetails, lines: list[
     s = _styles()
     accent = accent_color(ws)
     on_accent = text_color_on(accent)
-    footer = (ws.letterhead_footer or "").strip()
     number = display_number(invoice, details)
 
     buffer = io.BytesIO()
@@ -169,36 +170,14 @@ def render_shipping_pdf(invoice: Invoice, details: ShippingDetails, lines: list[
         leftMargin=18 * mm,
         rightMargin=18 * mm,
         topMargin=12 * mm,
-        bottomMargin=(30 if footer else 14) * mm,
+        bottomMargin=footer_space(ws, 14 * mm),
         title=f"Tax Invoice {number}",
         author=ws.legal_name or ws.name,
     )
-    story = _letterhead(ws, getSampleStyleSheet())
-    story += [
-        Spacer(1, 2 * mm),
-        HRFlowable(width="100%", thickness=1.2, color=accent, spaceAfter=2 * mm),
-    ]
-
-    # Title bar and the invoice's own details.
-    title = ParagraphStyle(
-        "ship_title", fontName="Helvetica-Bold", fontSize=14, leading=17, textColor=on_accent
-    )
-    title_right = ParagraphStyle("ship_title_r", parent=title, fontSize=10.5, alignment=TA_RIGHT)
-    bar = Table(
-        [[Paragraph("TAX INVOICE", title), Paragraph(escape(number), title_right)]],
-        colWidths=[PAGE_WIDTH * 0.5, PAGE_WIDTH * 0.5],
-    )
-    bar.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, -1), accent),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("TOPPADDING", (0, 0), (-1, -1), 5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ]
-        )
-    )
-    story += [bar, Spacer(1, 2 * mm)]
+    # The same Invoice settings header as standard invoices (services/pdf.py).
+    styles = getSampleStyleSheet()
+    story = letterhead_header(ws, styles)
+    story += [title_bar(ws, "TAX INVOICE", number), Spacer(1, 2 * mm)]
     meta = [
         ("Invoice No.", number),
         ("Invoice date", nice_date(invoice.invoice_date)),
@@ -284,7 +263,9 @@ def render_shipping_pdf(invoice: Invoice, details: ShippingDetails, lines: list[
             [
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("FONTSIZE", (0, 0), (-1, -1), font_size),
-                ("BACKGROUND", (0, 0), (-1, 0), LIGHT),
+                # Header row on the accent color, as on standard invoices.
+                ("BACKGROUND", (0, 0), (-1, 0), accent),
+                ("TEXTCOLOR", (0, 0), (-1, 0), on_accent),
                 ("BOX", (0, 0), (-1, -1), 0.6, BORDER),
                 ("INNERGRID", (0, 0), (-1, -1), 0.3, BORDER),
                 ("ALIGN", (numeric_from, 0), (-1, -1), "RIGHT"),
@@ -402,9 +383,5 @@ def render_shipping_pdf(invoice: Invoice, details: ShippingDetails, lines: list[
     closing.setStyle(TableStyle(commands))
     story.append(KeepTogether([closing]))
 
-    if footer:
-        paint = _footer_painter(footer, getSampleStyleSheet())
-        pdf.build(story, onFirstPage=paint, onLaterPages=paint)
-    else:
-        pdf.build(story)
+    build_with_footer(pdf, story, ws, styles)
     return buffer.getvalue()

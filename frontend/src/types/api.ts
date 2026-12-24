@@ -580,7 +580,7 @@ export interface WorkspaceSettings {
   default_payment_terms_days: number | null
   default_tax_rate_bps: number
   reminder_window_days: number
-  /** Letterhead on invoice/estimate PDFs. Blank contact fields fall back to the profile's. */
+  /** Invoice settings (letterhead) on invoice/estimate PDFs. Blank contact fields fall back to the profile's. */
   letterhead_tagline: string
   letterhead_address: string
   letterhead_phone: string

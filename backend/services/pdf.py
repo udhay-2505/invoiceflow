@@ -242,7 +242,7 @@ def _footer_painter(text: str, styles):
         textColor=colors.HexColor("#4b5563"),
     )
 
-    def paint(canvas, pdf):
+    def paint(canvas, pdf):  # noqa: ARG001 - reportlab's onPage signature
         paragraph = Paragraph(escape(text), style)
         left, width = pdf.leftMargin + 6, pdf.width - 12  # the frame's padding
         _, height = paragraph.wrap(width, 20 * mm)
@@ -255,6 +255,65 @@ def _footer_painter(text: str, styles):
         canvas.restoreState()
 
     return paint
+
+
+# --- Shared by every invoice layout (standard here, shipping in apps/invoices/shipping_pdf.py),
+# so both carry the same Invoice settings branding: header, accent color and footer.
+
+
+def letterhead_header(workspace: Workspace, styles) -> list:
+    """The letterhead (logo, name, tagline, address, GSTIN/PAN, phone, email, website) and the
+    accent-colored rule under it."""
+    return [
+        *_letterhead(workspace, styles),
+        Spacer(1, 4 * mm),
+        HRFlowable(width="100%", thickness=1.2, color=accent_color(workspace), spaceAfter=5 * mm),
+    ]
+
+
+def title_bar(workspace: Workspace, title: str, number: str) -> Table:
+    """The document label ("TAX INVOICE") and its number, on the accent color."""
+    accent = accent_color(workspace)
+    bar_title = ParagraphStyle(
+        "bar_title",
+        fontName="Helvetica-Bold",
+        fontSize=15,
+        leading=18,
+        textColor=text_color_on(accent),
+    )
+    bar_right = ParagraphStyle("bar_right", parent=bar_title, fontSize=11, alignment=TA_RIGHT)
+    bar = Table(
+        [[Paragraph(escape(title), bar_title), Paragraph(escape(number), bar_right)]],
+        colWidths=[PAGE_WIDTH * 0.6, PAGE_WIDTH * 0.4],
+    )
+    bar.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), accent),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
+    )
+    return bar
+
+
+def footer_space(workspace: Workspace, without: float) -> float:
+    """Bottom margin: room for the letterhead footer when there is one."""
+    return 30 * mm if (workspace.letterhead_footer or "").strip() else without
+
+
+def build_with_footer(pdf: SimpleDocTemplate, story: list, workspace: Workspace, styles) -> None:
+    """Build the PDF, drawing the letterhead footer (if any) on every page."""
+    footer = (workspace.letterhead_footer or "").strip()
+    if footer:
+        paint = _footer_painter(footer, styles)
+        pdf.build(story, onFirstPage=paint, onLaterPages=paint)
+    else:
+        pdf.build(story)
 
 
 def _line_rows(doc: PdfDocument, body) -> list:
@@ -367,7 +426,6 @@ def render(doc: PdfDocument) -> bytes:
     ws, cur = doc.workspace, doc.currency
     accent = accent_color(ws)
     on_accent = text_color_on(accent)
-    footer = (ws.letterhead_footer or "").strip()
 
     buffer = io.BytesIO()
     pdf = SimpleDocTemplate(
@@ -376,45 +434,14 @@ def render(doc: PdfDocument) -> bytes:
         leftMargin=18 * mm,
         rightMargin=18 * mm,
         topMargin=16 * mm,
-        bottomMargin=(30 if footer else 16) * mm,
+        bottomMargin=footer_space(ws, 16 * mm),
         title=f"{doc.title.title()} {doc.meta[0][1] if doc.meta else ''}".strip(),
         author=ws.legal_name or ws.name,
     )
 
-    story = _letterhead(ws, styles)
-    story += [
-        Spacer(1, 4 * mm),
-        HRFlowable(width="100%", thickness=1.2, color=accent, spaceAfter=5 * mm),
-    ]
-
-    # Title bar: the document label ("TAX INVOICE") and its number on the accent color.
-    bar_title = ParagraphStyle(
-        "bar_title",
-        parent=body,
-        fontName="Helvetica-Bold",
-        fontSize=15,
-        leading=18,
-        textColor=on_accent,
-    )
-    bar_right = ParagraphStyle("bar_right", parent=bar_title, fontSize=11, alignment=TA_RIGHT)
+    story = letterhead_header(ws, styles)
     number = doc.meta[0][1] if doc.meta else ""
-    bar = Table(
-        [[Paragraph(escape(doc.title), bar_title), Paragraph(escape(number), bar_right)]],
-        colWidths=[PAGE_WIDTH * 0.6, PAGE_WIDTH * 0.4],
-    )
-    bar.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, -1), accent),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-                ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-            ]
-        )
-    )
-    story += [bar, Spacer(1, 5 * mm)]
+    story += [title_bar(ws, doc.title, number), Spacer(1, 5 * mm)]
 
     # Party (left) and the document's details (right).
     party = []
@@ -496,9 +523,5 @@ def render(doc: PdfDocument) -> bytes:
                 Spacer(1, 4 * mm),
             ]
 
-    if footer:
-        paint = _footer_painter(footer, styles)
-        pdf.build(story, onFirstPage=paint, onLaterPages=paint)
-    else:
-        pdf.build(story)
+    build_with_footer(pdf, story, ws, styles)
     return buffer.getvalue()
