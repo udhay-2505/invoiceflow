@@ -12,6 +12,7 @@ import type {
   ExtractionResponse,
   Invoice,
   InvoiceDirection,
+  ShippingDetails,
   UploadResult,
 } from '../types/api'
 import { api } from './client'
@@ -157,6 +158,23 @@ export interface ManualInvoiceInput {
   currency: string
   notes: string
   line_items: LineItemInput[]
+  /** Present -> a shipping invoice. */
+  shipping_details?: ShippingDetailsInput
+}
+
+/** Everything but the derived fields (financial_year, roundoff_amount). */
+export type ShippingDetailsInput = Partial<Omit<ShippingDetails, 'financial_year' | 'roundoff_amount'>>
+
+/** Create or replace the shipping details (makes it a shipping invoice). */
+export async function saveShippingDetails(id: string, details: ShippingDetailsInput): Promise<Invoice> {
+  const { data } = await api.put<ApiSuccess<Invoice>>(`/invoices/${id}/shipping/`, details)
+  return data.data
+}
+
+/** Back to a standard invoice. */
+export async function removeShippingDetails(id: string): Promise<Invoice> {
+  const { data } = await api.delete<ApiSuccess<Invoice>>(`/invoices/${id}/shipping/`)
+  return data.data
 }
 
 export async function createManualInvoice(input: ManualInvoiceInput): Promise<ConfirmedInvoice> {

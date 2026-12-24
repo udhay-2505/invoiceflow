@@ -16,6 +16,14 @@ import { PartyPicker } from './InvoiceForm'
 import { LineItemsEditor } from './LineItemsEditor'
 import { emptyRow, lineErrorsFromApi, validateRows, type LineRow } from './lineRows'
 import { useAutoTaxType } from '../../hooks/useTaxTypeSuggestion'
+import { ShippingFields } from './shipping/ShippingFields'
+import {
+  emptyShipping,
+  shippingErrors,
+  shippingErrorsFromApi,
+  shippingPayload,
+  type ShippingFormValues,
+} from './shipping/shippingForm'
 
 
 interface HeaderValues {
@@ -61,6 +69,9 @@ export function ManualInvoiceForm() {
   const [rows, setRows] = useState<LineRow[]>(() => [emptyRow(settings?.default_tax_rate_bps)])
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [invoiceType, setInvoiceType] = useState<'standard' | 'shipping'>('standard')
+  const [shipping, setShipping] = useState<ShippingFormValues>(emptyShipping)
+  const [shipErrors, setShipErrors] = useState<Record<string, string>>({})
 
   const {
     register,
@@ -107,7 +118,10 @@ export function ManualInvoiceForm() {
     setFormError(null)
     const checked = validateRows(rows)
     setLineErrors(checked.errors ?? {})
-    if (!checked.lines) return
+    const isShipping = invoiceType === 'shipping'
+    const shipCheck = isShipping ? shippingErrors(shipping) : {}
+    setShipErrors(shipCheck)
+    if (!checked.lines || Object.keys(shipCheck).length) return
 
     const number = values.invoice_number.trim()
     const input: ManualInvoiceInput = {
@@ -120,6 +134,7 @@ export function ManualInvoiceForm() {
       currency: values.currency,
       notes: values.notes.trim(),
       line_items: checked.lines,
+      ...(isShipping ? { shipping_details: shippingPayload(shipping) } : {}),
     }
     try {
       const invoice = await create.mutateAsync(input)
@@ -140,6 +155,11 @@ export function ManualInvoiceForm() {
         setLineErrors(fromLines)
         applied = true
       }
+      const fromShipping = shippingErrorsFromApi(fields, 'shipping_details.')
+      if (Object.keys(fromShipping).length) {
+        setShipErrors(fromShipping)
+        applied = true
+      }
       if (!applied) setFormError(errorMessage(error))
     }
   })
@@ -152,14 +172,40 @@ export function ManualInvoiceForm() {
         </p>
       )}
 
+      <div className="field invoice-type-field">
+        <span>Invoice type</span>
+        <div className="segmented" role="group" aria-label="Invoice type">
+          {(
+            [
+              ['standard', 'Standard'],
+              ['shipping', 'Shipping'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={invoiceType === value}
+              onClick={() => setInvoiceType(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <small className="muted">
+          {invoiceType === 'shipping'
+            ? 'Adds consignee, shipment, container and bank details, and prints the shipping layout with the total rounded to the rupee.'
+            : 'A regular tax invoice.'}
+        </small>
+      </div>
+
       <div className="form-grid">
         <div className="field">
-          <span>Type</span>
+          <span>Direction</span>
           <Controller
             control={control}
             name="direction"
             render={({ field }) => (
-              <div className="segmented" role="group" aria-label="Invoice type">
+              <div className="segmented" role="group" aria-label="Direction">
                 {(
                   [
                     ['incoming', 'Receivable (incoming)'],
@@ -264,6 +310,13 @@ export function ManualInvoiceForm() {
 
       <h2 className="section-title">Line items</h2>
       <LineItemsEditor rows={rows} onChange={setRows} errors={lineErrors} currency={currency} gst suggestion={taxSuggestion} />
+
+      {invoiceType === 'shipping' && (
+        <>
+          <h2 className="section-title">Shipping details</h2>
+          <ShippingFields values={shipping} onChange={setShipping} errors={shipErrors} />
+        </>
+      )}
 
       <label className="field">
         <span>Notes</span>

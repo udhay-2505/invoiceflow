@@ -12,8 +12,10 @@ derived from each line's stored tax (apps/invoices/line_items.py), never stored.
 from __future__ import annotations
 
 from apps.invoices import line_items as line_math
+from apps.invoices import shipping
 from apps.invoices.models import Invoice
 from apps.invoices.services import status_for
+from apps.invoices.shipping_pdf import render_shipping_pdf
 from services.pdf import PdfDocument, PdfLine, nice_date, quantity_text, render
 
 
@@ -60,6 +62,11 @@ def render_invoice_pdf(invoice: Invoice) -> bytes:
                 line_total_paise=invoice.subtotal_paise or invoice.total_paise or 0,
             )
         ]
+
+    # Shipping invoices have their own layout (apps/invoices/shipping_pdf.py).
+    details = shipping.get_details(invoice)
+    if details is not None:
+        return render_shipping_pdf(invoice, details, lines)
 
     totals = [("Subtotal", invoice.subtotal_paise or 0)]
     if invoice.discount_paise:

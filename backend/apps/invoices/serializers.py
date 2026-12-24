@@ -13,15 +13,18 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.documents.models import Document
-from apps.invoices import gst, line_items, services
+from apps.invoices import gst, line_items, services, shipping
 from apps.invoices.models import GstTaxType, Invoice, RecurringInvoice
 from apps.items.models import Item
 from apps.parties.models import Party
+from apps.parties.validators import FieldFormatError, clean_gstin
 from invoiceflow.utils.exceptions import WorkspaceScopeError
 from invoiceflow.utils.fields import AmountField, paise_to_str
 
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 HSN_SAC_RE = re.compile(r"^[A-Z0-9]*$")
+IFSC_RE = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
+CONTAINER_RE = re.compile(r"^[A-Z0-9-]{1,30}$")
 # (API field name, model field name)
 AMOUNT_FIELDS = [
     ("subtotal", "subtotal_paise"),
@@ -84,7 +87,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
             data[api_name] = paise_to_str(getattr(invoice, model_name))
         data.update(self._status(invoice))
         data.update(self._tax_type_suggestion(invoice))
+        details = shipping.get_details(invoice)
+        data["invoice_type"] = "shipping" if details else "standard"
         if self.context.get("include_line_items"):
+            data["shipping_details"] = shipping.payload(details) if details else None
             # Detail responses only. Empty for invoices that came from an uploaded document.
             data["line_items"] = [
                 line_items.line_item_payload(line) for line in invoice.line_items.all()
@@ -321,6 +327,88 @@ class LineItemInputSerializer(serializers.Serializer):
         }
 
 
+def _text(max_length: int, **kwargs):
+    return serializers.CharField(
+        max_length=max_length, required=False, allow_blank=True, trim_whitespace=True, **kwargs
+    )
+
+
+class ShippingDetailsSerializer(serializers.Serializer):
+    """Shipping invoice details (PUT /api/invoices/{id}/shipping/, or nested in the manual
+    create). Every field optional; left-out fields keep their value on update. The derived
+    fields (financial_year, roundoff_amount, and state codes from GSTINs) are not accepted."""
+
+    consignee_name = _text(200)
+    consignee_address = _text(2000)
+    consignee_gstin = _text(20)
+    consignee_state = _text(100)
+    consignee_state_code = _text(5)
+    port = _text(200)
+    vessel_flight = _text(200)
+    weight = _text(50)
+    containers_count = _text(50)
+    cargo_description = _text(200)
+    be_number = _text(100)
+    bl_number = _text(100)
+    doc_number = _text(100)
+    transport_from = _text(200)
+    transport_to = _text(200)
+    container_numbers = serializers.ListField(
+        child=serializers.CharField(max_length=40, allow_blank=True, trim_whitespace=True),
+        required=False,
+        max_length=500,
+    )
+    invoice_number_prefix = _text(20)
+    state = _text(100)
+    state_code = _text(5)
+    signatory_name = _text(200)
+    signatory_designation = _text(100)
+    jurisdiction = _text(200)
+    bank_account_name = _text(200)
+    bank_account_number = _text(50)
+    bank_account_type = _text(50)
+    bank_ifsc = _text(20)
+    bank_address = _text(2000)
+
+    def validate_consignee_gstin(self, value: str) -> str:
+        if not value:
+            return ""
+        try:
+            return clean_gstin(value)
+        except FieldFormatError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+    def validate_bank_ifsc(self, value: str) -> str:
+        code = value.upper()
+        if code and not IFSC_RE.match(code):
+            raise serializers.ValidationError("Enter an 11-character IFSC, e.g. HDFC0001234.")
+        return code
+
+    def validate_container_numbers(self, value: list[str]) -> list[str]:
+        numbers = ["".join(item.split()).upper() for item in value]
+        numbers = [number for number in numbers if number]
+        bad = [number for number in numbers if not CONTAINER_RE.match(number)]
+        if bad:
+            raise serializers.ValidationError(
+                f"Use letters, digits and hyphens only (max 30): {', '.join(bad[:3])}."
+            )
+        return numbers
+
+    def validate_bank_account_number(self, value: str) -> str:
+        return "".join(value.split())
+
+    def validate(self, attrs: dict) -> dict:
+        # Nested in the manual create there is no initial_data; unknown keys are ignored there.
+        initial = getattr(self, "initial_data", None)
+        unknown = set(initial if isinstance(initial, dict) else {}) - set(self.fields)
+        derived = unknown & {"financial_year", "roundoff_amount"}
+        if derived:
+            raise serializers.ValidationError(
+                {name: ["This is calculated automatically."] for name in sorted(derived)}
+            )
+        return attrs
+
+
 class LineItemsField(serializers.ListField):
     child = LineItemInputSerializer()
 
@@ -368,6 +456,8 @@ class ManualInvoiceSerializer(serializers.Serializer):
         max_length=5000, required=False, allow_blank=True, trim_whitespace=True, default=""
     )
     line_items = LineItemsField()
+    # Present (even {}) -> a shipping invoice; left out or null -> a standard one.
+    shipping_details = ShippingDetailsSerializer(required=False, allow_null=True)
 
     def validate_currency(self, value: str) -> str:
         value = value.strip().upper()

@@ -189,6 +189,76 @@ class InvoiceLineItem(models.Model):
         return self.description
 
 
+class ShippingDetails(models.Model):
+    """Optional shipping/logistics data for an invoice. An invoice with this row is a
+    "shipping" invoice (different PDF); without it, a standard one. Workspace-scoped through
+    its invoice. Derived on every save (apps/invoices/shipping.py): financial_year from the
+    invoice date, state_code from the workspace GSTIN, roundoff_amount from the line total.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invoice = models.OneToOneField(
+        Invoice, on_delete=models.CASCADE, related_name="shipping_details"
+    )
+
+    # Consignee (shipped to)
+    consignee_name = models.CharField(max_length=200, blank=True)
+    consignee_address = models.TextField(blank=True)
+    consignee_gstin = models.CharField(max_length=15, blank=True)
+    consignee_state = models.CharField(max_length=100, blank=True)
+    consignee_state_code = models.CharField(max_length=5, blank=True)
+
+    # Shipment
+    port = models.CharField(max_length=200, blank=True)
+    vessel_flight = models.CharField(max_length=200, blank=True)
+    weight = models.CharField(max_length=50, blank=True)  # e.g. "154.752 MTS"
+    containers_count = models.CharField(max_length=50, blank=True)  # e.g. "6 CONT"
+    cargo_description = models.CharField(max_length=200, blank=True)
+    be_number = models.CharField(max_length=100, blank=True)  # Bill of Entry No.
+    bl_number = models.CharField(max_length=100, blank=True)  # Bill of Lading No.
+    doc_number = models.CharField(max_length=100, blank=True)
+    transport_from = models.CharField(max_length=200, blank=True)
+    transport_to = models.CharField(max_length=200, blank=True)
+    container_numbers = models.JSONField(default=list, blank=True)  # ["EGHU8299816", ...]
+
+    # Invoice metadata
+    financial_year = models.CharField(max_length=10, blank=True)  # "2026-27" (derived)
+    invoice_number_prefix = models.CharField(max_length=20, blank=True)  # "IMP/26-27/"
+    state = models.CharField(max_length=100, blank=True)  # sender's state
+    state_code = models.CharField(max_length=5, blank=True)  # derived from workspace GSTIN
+
+    # Signatory
+    signatory_name = models.CharField(max_length=200, blank=True)
+    signatory_designation = models.CharField(max_length=100, blank=True)
+    jurisdiction = models.CharField(max_length=200, blank=True)
+
+    # Bank details for this invoice
+    bank_account_name = models.CharField(max_length=200, blank=True)
+    bank_account_number = models.CharField(max_length=50, blank=True)
+    bank_account_type = models.CharField(max_length=50, blank=True)  # "CURRENT A/C"
+    bank_ifsc = models.CharField(max_length=20, blank=True)
+    bank_address = models.TextField(blank=True)
+
+    # Paise added to the line total to reach a whole rupee (-49..50); included in the
+    # invoice's total_paise. Derived, never taken from the client.
+    roundoff_amount = models.BigIntegerField(default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "invoice_shipping_details"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(roundoff_amount__gte=-49) & Q(roundoff_amount__lte=50),
+                name="shipping_roundoff_under_a_rupee",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Shipping details for {self.invoice_id}"
+
+
 class RecurringInvoice(models.Model):
     """A schedule that generates an invoice every week / month / quarter / year.
 

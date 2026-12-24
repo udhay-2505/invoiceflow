@@ -15,7 +15,10 @@ import {
   createManualInvoice,
   getNextInvoiceNumber,
   replaceLineItems,
+  removeShippingDetails,
+  saveShippingDetails,
   type LineItemInput,
+  type ShippingDetailsInput,
   type ManualInvoiceInput,
   getInvoiceEmailLog,
   getPortalInvoice,
@@ -140,6 +143,20 @@ export function useReplaceLineItems(id: string) {
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
+}
+
+/** PUT (save) or DELETE (remove) an invoice's shipping details; both change its total. */
+export function useShippingDetails(id: string) {
+  const queryClient = useQueryClient()
+  const onSuccess = (invoice: Awaited<ReturnType<typeof saveShippingDetails>>) => {
+    queryClient.setQueryData([...INVOICES_KEY, 'detail', id], invoice)
+    queryClient.invalidateQueries({ queryKey: [...INVOICES_KEY, 'list'] })
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+  }
+  return {
+    save: useMutation({ mutationFn: (details: ShippingDetailsInput) => saveShippingDetails(id, details), onSuccess }),
+    remove: useMutation({ mutationFn: () => removeShippingDetails(id), onSuccess }),
+  }
 }
 
 export function useInvoiceEmailLog(id: string | undefined) {

@@ -228,6 +228,10 @@ export interface Invoice {
   overpaid: string | null
   /** Detail only: lines of a manually created invoice (empty for uploaded ones). */
   line_items?: InvoiceLineItem[]
+  /** 'shipping' when the invoice has shipping details. */
+  invoice_type?: 'standard' | 'shipping'
+  /** Detail only; null for a standard invoice. */
+  shipping_details?: ShippingDetails | null
   /** From the workspace's and party's GSTINs; null without a party. */
   suggested_tax_type?: 'igst' | 'cgst_sgst' | null
   /** False when suggested_tax_type is only the IGST fallback (a GSTIN missing/invalid). */
@@ -427,6 +431,41 @@ export interface Item {
 }
 
 /** A stored invoice line. Amounts are computed by the server. */
+/** Shipping invoice details (an invoice with these is a "shipping" invoice). */
+export interface ShippingDetails {
+  consignee_name: string
+  consignee_address: string
+  consignee_gstin: string
+  consignee_state: string
+  consignee_state_code: string
+  port: string
+  vessel_flight: string
+  weight: string
+  containers_count: string
+  cargo_description: string
+  be_number: string
+  bl_number: string
+  doc_number: string
+  transport_from: string
+  transport_to: string
+  container_numbers: string[]
+  invoice_number_prefix: string
+  state: string
+  state_code: string
+  signatory_name: string
+  signatory_designation: string
+  jurisdiction: string
+  bank_account_name: string
+  bank_account_number: string
+  bank_account_type: string
+  bank_ifsc: string
+  bank_address: string
+  /** Derived on the server. */
+  financial_year: string
+  /** Derived: rupees added to reach a whole-rupee total, e.g. "-0.40". */
+  roundoff_amount: string
+}
+
 export interface InvoiceLineItem {
   id: string
   item_id: string | null

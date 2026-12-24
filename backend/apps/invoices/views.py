@@ -20,6 +20,7 @@ from apps.invoices import gst as gst_rules
 from apps.invoices import line_items as line_item_service
 from apps.invoices import portal as invoice_portal
 from apps.invoices import services
+from apps.invoices import shipping as shipping_service
 from apps.invoices.emails import send_invoice_email
 from apps.invoices.filters import filter_invoices
 from apps.invoices.models import Invoice
@@ -30,6 +31,7 @@ from apps.invoices.serializers import (
     InvoiceUpdateSerializer,
     LineItemsReplaceSerializer,
     ManualInvoiceSerializer,
+    ShippingDetailsSerializer,
 )
 from apps.payments import online
 from apps.payments.services import paid_total
@@ -151,6 +153,8 @@ class InvoiceViewSet(
     POST   /api/invoices/{id}/razorpay-order/  Razorpay order for the balance (Phase 14)
     POST   /api/invoices/{id}/razorpay-verify/ Checkout callback: verify and record the payment
     GET    /api/invoices/{id}/email-log/  invoice emails and automated reminders sent
+    PUT    /api/invoices/{id}/shipping/   create/replace shipping details (shipping invoice)
+    DELETE /api/invoices/{id}/shipping/   remove them (standard invoice again)
     PUT    /api/invoices/{id}/line-items/  replace the lines and recompute the totals; 405
                                         while archived; 409 if the new total is below the
                                         amount paid and not confirmed
@@ -159,7 +163,9 @@ class InvoiceViewSet(
     An invoice in another workspace is 403 on every detail endpoint (WorkspaceScopeMixin).
     """
 
-    queryset = Invoice.objects.select_related("party").prefetch_related("documents")
+    queryset = Invoice.objects.select_related("party", "shipping_details").prefetch_related(
+        "documents"
+    )
     serializer_class = InvoiceSerializer
     pagination_class = StandardPagination
     http_method_names = ["get", "post", "put", "delete", "head", "options"]
@@ -201,6 +207,10 @@ class InvoiceViewSet(
 
             serializer.save()
             retyped = self._retype_lines_for_party(invoice, before["party_id"])
+            details = shipping_service.get_details(invoice)
+            if details is not None and before["invoice_date"] != invoice.invoice_date:
+                shipping_service.derive(details, invoice)  # financial year follows the date
+                details.save()
         # Only edits to confirmed invoices are audited; review-step autosaves aren't records yet.
         changes = diff(before, invoice_snapshot(invoice))
         if retyped:
@@ -208,6 +218,39 @@ class InvoiceViewSet(
         if invoice.is_confirmed and changes:
             if overpaid_confirmed:
                 changes["overpayment_confirmed"] = True
+            log_action(request, invoice, "updated", changes)
+        return Response(self._detail(invoice.pk))
+
+    @action(detail=True, methods=["put", "delete"])
+    def shipping(self, request: Request, pk=None) -> Response:
+        """PUT: create or replace the shipping details (makes it a shipping invoice).
+        DELETE: remove them (back to a standard invoice). Both recompute the round-off."""
+        with transaction.atomic():
+            invoice = Invoice.objects.select_for_update().get(pk=self.get_object().pk)
+            if invoice.is_archived:
+                return archived_response()
+            if not invoice.is_confirmed:
+                raise Conflict("Confirm the invoice before adding shipping details.")
+            existing = shipping_service.get_details(invoice)
+            before = shipping_service.payload(existing) if existing else None
+            if request.method == "DELETE":
+                if existing is None:
+                    raise NotFound("This invoice has no shipping details.")
+                shipping_service.remove_details(invoice)
+                after = None
+            else:
+                serializer = ShippingDetailsSerializer(
+                    data=request.data, context=self.get_serializer_context()
+                )
+                serializer.is_valid(raise_exception=True)
+                details = shipping_service.save_details(invoice, serializer.validated_data)
+                after = shipping_service.payload(details)
+        changes = diff(before or {}, after or {})
+        if changes:
+            changes["invoice_type"] = {
+                "before": "shipping" if before else "standard",
+                "after": "shipping" if after else "standard",
+            }
             log_action(request, invoice, "updated", changes)
         return Response(self._detail(invoice.pk))
 
@@ -268,6 +311,8 @@ class InvoiceViewSet(
                 created_by=request.user,
             )
             line_item_service.replace_line_items(invoice, lines)
+            if data.get("shipping_details") is not None:
+                shipping_service.save_details(invoice, data["shipping_details"])
             duplicates = services.refresh_duplicate_flag(invoice)
         log_action(
             request,
@@ -279,6 +324,9 @@ class InvoiceViewSet(
                 "direction": invoice.direction,
                 "total": paise_to_str(invoice.total_paise),
                 "line_count": len(lines),
+                "invoice_type": "shipping"
+                if data.get("shipping_details") is not None
+                else "standard",
             },
         )
         body = self._detail(invoice.pk)
@@ -320,6 +368,8 @@ class InvoiceViewSet(
                     for line in lines
                 ]
             ).total_paise
+            if shipping_service.get_details(invoice) is not None:
+                new_total += shipping_service.roundoff_for(new_total)
 
             overpaid_confirmed = False
             paid = paid_total(invoice.pk)

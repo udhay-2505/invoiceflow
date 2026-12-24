@@ -21,6 +21,7 @@ import { EmailHistory, SendInvoiceButton } from './InvoiceEmail'
 import { InvoiceForm } from './InvoiceForm'
 import { InvoiceLifecycleActions } from './InvoiceLifecycleActions'
 import { LineItemsSection } from './LineItemsSection'
+import { ShippingSection } from './shipping/ShippingSection'
 import { PaymentsSection } from './PaymentsSection'
 import { canCollectOnline } from './onlinePayment'
 import { CollectPaymentButton } from './PayNowButton'
@@ -133,6 +134,7 @@ export default function InvoiceDetailPage() {
             </Link>
             {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : 'Invoice (no number)'}
             <DirectionBadge direction={invoice.direction} />
+            {invoice.invoice_type === 'shipping' && <Badge tone="info">Shipping</Badge>}
           </span>
         }
         subtitle={invoice.party?.display_name ?? 'No party'}
@@ -285,6 +287,7 @@ export default function InvoiceDetailPage() {
             </Card>
 
             {hasLines && <LineItemsSection invoice={invoice} readOnly={pending} />}
+            {!pending && <ShippingSection invoice={invoice} readOnly={invoice.is_archived} />}
 
             {/* Manually created invoices have no source document. */}
             {(invoice.documents.length > 0 || !hasLines) && (

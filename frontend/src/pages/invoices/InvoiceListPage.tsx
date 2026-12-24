@@ -506,6 +506,11 @@ export default function InvoiceListPage() {
                             Duplicate?
                           </Badge>
                         )}
+                        {inv.invoice_type === 'shipping' && (
+                          <Badge tone="info" className="dup-badge" title="Shipping invoice">
+                            Shipping
+                          </Badge>
+                        )}
                       </td>
                       <td>{inv.party?.display_name ?? '—'}</td>
                       <td>

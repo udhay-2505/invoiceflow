@@ -178,12 +178,12 @@ function RecurringForm({ recurring }: { recurring?: RecurringInvoice }) {
 
       <div className="form-grid">
         <div className="field">
-          <span>Type</span>
+          <span>Direction</span>
           <Controller
             control={control}
             name="direction"
             render={({ field }) => (
-              <div className="segmented" role="group" aria-label="Invoice type">
+              <div className="segmented" role="group" aria-label="Direction">
                 {(
                   [
                     ['incoming', 'Receivable (incoming)'],

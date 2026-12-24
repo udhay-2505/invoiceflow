@@ -192,6 +192,15 @@ def replace_line_items(invoice: Invoice, lines: list[dict]) -> InvoiceAmounts:
     invoice.discount_paise = totals.discount_paise
     invoice.tax_amount_paise = totals.tax_amount_paise
     invoice.total_paise = totals.total_paise
+    # Shipping invoices round the total to the nearest rupee (apps/invoices/shipping.py).
+    from apps.invoices.models import ShippingDetails
+    from apps.invoices.shipping import roundoff_for
+
+    details = ShippingDetails.objects.filter(invoice=invoice).first()
+    if details is not None:
+        details.roundoff_amount = roundoff_for(totals.total_paise)
+        details.save(update_fields=["roundoff_amount", "updated_at"])
+        invoice.total_paise += details.roundoff_amount
     invoice.save(
         update_fields=[
             "subtotal_paise",
