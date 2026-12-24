@@ -228,6 +228,10 @@ export interface Invoice {
   overpaid: string | null
   /** Detail only: lines of a manually created invoice (empty for uploaded ones). */
   line_items?: InvoiceLineItem[]
+  /** From the workspace's and party's GSTINs; null without a party. */
+  suggested_tax_type?: 'igst' | 'cgst_sgst' | null
+  /** False when suggested_tax_type is only the IGST fallback (a GSTIN missing/invalid). */
+  tax_type_auto_detected?: boolean
   /** Detail only: CGST/SGST/IGST totals derived from the lines (zero without lines). */
   gst_summary?: { cgst: string; sgst: string; igst: string }
   /** Detail only. */

@@ -16,6 +16,7 @@ from rest_framework.settings import api_settings
 from apps.export import xlsx
 from apps.export.views import log_export
 from apps.extraction import services as extraction_services
+from apps.invoices import gst as gst_rules
 from apps.invoices import line_items as line_item_service
 from apps.invoices import portal as invoice_portal
 from apps.invoices import services
@@ -199,13 +200,31 @@ class InvoiceViewSet(
                     overpaid_confirmed = True
 
             serializer.save()
+            retyped = self._retype_lines_for_party(invoice, before["party_id"])
         # Only edits to confirmed invoices are audited; review-step autosaves aren't records yet.
         changes = diff(before, invoice_snapshot(invoice))
+        if retyped:
+            changes["line_tax_type"] = retyped
         if invoice.is_confirmed and changes:
             if overpaid_confirmed:
                 changes["overpayment_confirmed"] = True
             log_action(request, invoice, "updated", changes)
         return Response(self._detail(invoice.pk))
+
+    @staticmethod
+    def _retype_lines_for_party(invoice: Invoice, old_party_id) -> dict | None:
+        """A new party can move the supply across a state line: set every line's tax type
+        to the one its GSTIN suggests. Returns {"before": [...], "after": type} if any line
+        changed (for the audit log), else None. Amounts are unchanged: only the split moves."""
+        if invoice.party_id == old_party_id:
+            return None
+        new_type = gst_rules.suggested_tax_type(invoice.workspace, invoice.party)
+        lines = invoice.line_items.all()
+        old_types = sorted(set(lines.values_list("tax_type", flat=True)))
+        if not old_types or old_types == [new_type]:
+            return None
+        lines.update(tax_type=new_type)
+        return {"before": old_types, "after": new_type}
 
     @action(detail=False, methods=["post"])
     def manual(self, request: Request) -> Response:

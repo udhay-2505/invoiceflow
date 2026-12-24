@@ -85,7 +85,11 @@ def status_of(recurring: RecurringInvoice) -> str:
 
 
 def replace_lines(recurring: RecurringInvoice, lines: list[dict]) -> None:
-    """Replace the schedule's lines with `lines` (validated LineItemInputSerializer dicts)."""
+    """Replace the schedule's lines with `lines` (validated LineItemInputSerializer dicts).
+    A missing tax_type is taken from the GSTINs (apps/invoices/gst.py)."""
+    from apps.invoices.gst import suggested_tax_type
+
+    default_type = suggested_tax_type(recurring.workspace, recurring.party)
     RecurringInvoiceLineItem.objects.filter(recurring_invoice=recurring).delete()
     RecurringInvoiceLineItem.objects.bulk_create(
         RecurringInvoiceLineItem(
@@ -99,7 +103,7 @@ def replace_lines(recurring: RecurringInvoice, lines: list[dict]) -> None:
             tax_rate_bps=line["tax_rate_bps"],
             discount_bps=line["discount_bps"],
             hsn_sac_code=line.get("hsn_sac_code", ""),
-            tax_type=line.get("tax_type", "igst"),
+            tax_type=line.get("tax_type") or default_type,
         )
         for position, line in enumerate(lines)
     )

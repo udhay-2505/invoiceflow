@@ -13,6 +13,7 @@ import {
   ZERO_AMOUNTS,
   ZERO_SPLIT,
 } from '../../utils/lineItems'
+import { suggestionNote, type TaxTypeSuggestion } from '../../utils/gst'
 import { formatAmount } from './format'
 import { emptyRow, rowAmounts, type LineRow } from './lineRows'
 
@@ -23,6 +24,8 @@ import { emptyRow, rowAmounts, type LineRow } from './lineRows'
  *
  * gst: invoices and recurring schedules also get an HSN/SAC code and an IGST / CGST+SGST
  * toggle per line, and the summary splits the tax by levy (estimates don't).
+ * suggestion: the tax type the party's GSTIN implies (null without a party). New lines
+ * take it; without one they copy the previous line's type. A note explains it.
  */
 export function LineItemsEditor({
   rows,
@@ -30,12 +33,14 @@ export function LineItemsEditor({
   errors,
   currency,
   gst = false,
+  suggestion = null,
 }: {
   rows: LineRow[]
   onChange: (rows: LineRow[]) => void
   errors: Record<string, string>
   currency: string
   gst?: boolean
+  suggestion?: TaxTypeSuggestion | null
 }) {
   const listId = useId()
   const { data: catalog } = useItems({ page_size: 100 })
@@ -237,7 +242,9 @@ export function LineItemsEditor({
       </div>
 
       <div className="line-items-footer">
-        <button type="button" className="btn-secondary" onClick={() => onChange([...rows, emptyRow(defaultTax, rows.at(-1)?.tax_type)])}>
+        <button type="button" className="btn-secondary" onClick={() =>
+            onChange([...rows, emptyRow(defaultTax, suggestion?.taxType ?? rows.at(-1)?.tax_type)])
+          }>
           + Add line
         </button>
         <dl className="line-items-summary" aria-live="polite">
@@ -284,6 +291,12 @@ export function LineItemsEditor({
           </div>
         </dl>
       </div>
+      {gst && suggestion && (
+        <p className={`tax-type-note${suggestion.detected ? ' detected' : ''}`} role="status">
+          {suggestionNote(suggestion)}
+          {rows.some((row) => row.tax_type !== suggestion.taxType) && ' Some lines are set differently.'}
+        </p>
+      )}
       <p className="muted small">Totals are a preview; they're recalculated when you save.</p>
     </div>
   )

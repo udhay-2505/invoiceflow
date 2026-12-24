@@ -75,7 +75,14 @@ export function LineItemsSection({ invoice, readOnly = false }: { invoice: Invoi
             {formError}
           </p>
         )}
-        <LineItemsEditor rows={rows} onChange={setRows} errors={errors} currency={invoice.currency} gst />
+        <LineItemsEditor rows={rows} onChange={setRows} errors={errors} currency={invoice.currency}
+          gst
+          suggestion={
+            invoice.suggested_tax_type
+              ? { taxType: invoice.suggested_tax_type, detected: !!invoice.tax_type_auto_detected }
+              : null
+          }
+        />
         <div className="form-actions">
           <button type="button" className="btn-secondary" onClick={() => setRows(null)} disabled={replace.isPending}>
             Cancel

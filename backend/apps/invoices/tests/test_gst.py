@@ -249,3 +249,143 @@ class TestExcel:
         assert values["HSN/SAC"] == "998314, 84713010"  # distinct, in line order
         assert (values["CGST (₹)"], values["SGST (₹)"], values["IGST (₹)"]) == (180, 180, 180)
         assert values["Total Tax (₹)"] == 540
+
+
+# --- auto-detected tax type (place of supply) ---------------------------------------
+
+MH = "27AAPFU0939F1ZV"  # Maharashtra
+MH_2 = "27AAACR5055K1Z7"  # another Maharashtra business
+KA = "29AABCG7788K1ZT"  # Karnataka
+
+
+class TestGstinRules:
+    @pytest.mark.parametrize(
+        ("ours", "theirs", "expected"),
+        [
+            (MH, MH_2, "cgst_sgst"),  # same state
+            (MH, KA, "igst"),  # different states
+            (MH, "", "igst"),  # party has no GSTIN
+            ("", KA, "igst"),  # workspace has no GSTIN
+            (None, None, "igst"),
+            (MH, "27AAACR5055K1Z8", "igst"),  # bad check character (valid: ...Z7)
+            (MH, "27aaacr5055k1z7", "cgst_sgst"),  # lowercase is still valid
+            (MH, "garbage", "igst"),
+            ("00AAACR5055K1ZN", "00AAACR5055K1ZN", "igst"),  # 00 isn't a state code
+            ("40AAACR5055K1ZJ", "40AAACR5055K1ZJ", "igst"),  # nor is 40
+        ],
+    )
+    def test_get_tax_type_from_gstins(self, ours, theirs, expected):
+        from apps.invoices.gst import get_tax_type_from_gstins
+
+        assert get_tax_type_from_gstins(ours, theirs) == expected
+
+    def test_detected_only_with_two_valid_gstins(self):
+        from apps.invoices.gst import tax_type_detected
+
+        assert tax_type_detected(MH, KA)
+        assert not tax_type_detected(MH, "")
+        assert not tax_type_detected("", MH)
+
+
+@pytest.fixture
+def mh_workspace(user):
+    workspace = user.profile.workspace
+    workspace.gstin = MH
+    workspace.save(update_fields=["gstin"])
+    return workspace
+
+
+@pytest.fixture
+def local_party(user, mh_workspace):
+    from apps.parties.models import Party
+
+    return Party.objects.create(
+        workspace=user.profile.workspace, type="customer", display_name="Pune Co", gstin=MH_2
+    )
+
+
+@pytest.fixture
+def other_state_party(user, mh_workspace):
+    from apps.parties.models import Party
+
+    return Party.objects.create(
+        workspace=user.profile.workspace, type="customer", display_name="Bengaluru Co", gstin=KA
+    )
+
+
+class TestAutoTaxTypeApi:
+    def test_response_suggests_from_gstins(self, auth_client, local_party, other_state_party):
+        local = create(auth_client, local_party, [line()])
+        data = detail(auth_client, local["id"])
+        assert (data["suggested_tax_type"], data["tax_type_auto_detected"]) == ("cgst_sgst", True)
+        remote = create(auth_client, other_state_party, [line()])
+        data = detail(auth_client, remote["id"])
+        assert (data["suggested_tax_type"], data["tax_type_auto_detected"]) == ("igst", True)
+        listed = {row["id"]: row for row in auth_client.get("/api/invoices/").json()["data"]}
+        assert listed[local["id"]]["suggested_tax_type"] == "cgst_sgst"
+
+    def test_fallback_is_igst_and_not_detected(self, auth_client, party):
+        data = detail(auth_client, create(auth_client, party, [line()])["id"])
+        assert (data["suggested_tax_type"], data["tax_type_auto_detected"]) == ("igst", False)
+
+    def test_no_party_no_suggestion(self, auth_client, upload):
+        invoice_id = upload().json()["data"]["invoice_id"]
+        data = detail(auth_client, invoice_id)
+        assert (data["suggested_tax_type"], data["tax_type_auto_detected"]) == (None, False)
+
+    def test_lines_without_tax_type_follow_the_gstins(self, auth_client, local_party):
+        invoice = create(auth_client, local_party, [line(), line(tax_type="igst")])
+        types = [row["tax_type"] for row in detail(auth_client, invoice["id"])["line_items"]]
+        assert types == ["cgst_sgst", "igst"]  # an explicit choice is kept
+
+    def test_replacing_lines_without_tax_type_follows_the_gstins(self, auth_client, local_party):
+        invoice = create(auth_client, local_party, [line(tax_type="igst")])
+        response = auth_client.put(
+            f"/api/invoices/{invoice['id']}/line-items/", {"line_items": [line()]}, format="json"
+        )
+        assert response.status_code == 200, response.json()
+        assert detail(auth_client, invoice["id"])["line_items"][0]["tax_type"] == "cgst_sgst"
+
+    def test_changing_party_retypes_every_line(self, auth_client, local_party, other_state_party):
+        from apps.workspaces.models import AuditLog
+
+        invoice = create(auth_client, local_party, [line(), line(tax_type="igst")])
+        response = auth_client.put(
+            f"/api/invoices/{invoice['id']}/",
+            {"party_id": str(other_state_party.id)},
+            format="json",
+        )
+        assert response.status_code == 200, response.json()
+        data = response.json()["data"]
+        assert [row["tax_type"] for row in data["line_items"]] == ["igst", "igst"]
+        assert data["gst_summary"] == {"cgst": "0.00", "sgst": "0.00", "igst": "360.00"}
+        assert data["total"] == "2360.00"  # only the split moved
+        entry = AuditLog.objects.filter(entity_id=invoice["id"], action="updated").get()
+        assert entry.changes["line_tax_type"] == {
+            "before": ["cgst_sgst", "igst"],
+            "after": "igst",
+        }
+
+    def test_other_edits_keep_line_overrides(self, auth_client, local_party):
+        invoice = create(auth_client, local_party, [line(tax_type="igst")])
+        response = auth_client.put(
+            f"/api/invoices/{invoice['id']}/", {"invoice_number": "X-1"}, format="json"
+        )
+        assert response.status_code == 200
+        assert response.json()["data"]["line_items"][0]["tax_type"] == "igst"
+
+    def test_recurring_lines_follow_the_gstins(self, auth_client, local_party, user):
+        today = workspace_today(user.profile.workspace)
+        response = auth_client.post(
+            "/api/recurring-invoices/",
+            {
+                "party_id": str(local_party.id),
+                "direction": "incoming",
+                "frequency": "monthly",
+                "start_date": today.isoformat(),
+                "line_items": [line()],
+            },
+            format="json",
+        )
+        assert response.status_code == 201, response.json()
+        assert response.json()["data"]["line_items"][0]["tax_type"] == "cgst_sgst"

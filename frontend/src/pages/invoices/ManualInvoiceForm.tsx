@@ -15,6 +15,7 @@ import { todayInTimezone } from './format'
 import { PartyPicker } from './InvoiceForm'
 import { LineItemsEditor } from './LineItemsEditor'
 import { emptyRow, lineErrorsFromApi, validateRows, type LineRow } from './lineRows'
+import { useAutoTaxType } from '../../hooks/useTaxTypeSuggestion'
 
 
 interface HeaderValues {
@@ -82,10 +83,12 @@ export function ManualInvoiceForm() {
     mode: 'onBlur',
     reValidateMode: 'onChange',
   })
-  const [direction, currency, invoiceDate] = useWatch({
+  const [direction, currency, invoiceDate, partyId] = useWatch({
     control,
-    name: ['direction', 'currency', 'invoice_date'],
+    name: ['direction', 'currency', 'invoice_date', 'party_id'],
   })
+  // Picking a party sets every line's tax type from the GSTINs (still overridable).
+  const taxSuggestion = useAutoTaxType(partyId, rows, setRows)
 
   // Pre-fill the next number for this direction. Replace it when the direction changes,
   // unless the user has typed their own (the field no longer holds our last suggestion).
@@ -260,7 +263,7 @@ export function ManualInvoiceForm() {
       </div>
 
       <h2 className="section-title">Line items</h2>
-      <LineItemsEditor rows={rows} onChange={setRows} errors={lineErrors} currency={currency} gst />
+      <LineItemsEditor rows={rows} onChange={setRows} errors={lineErrors} currency={currency} gst suggestion={taxSuggestion} />
 
       <label className="field">
         <span>Notes</span>

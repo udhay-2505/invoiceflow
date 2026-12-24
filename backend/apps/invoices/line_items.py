@@ -153,8 +153,13 @@ def replace_line_items(invoice: Invoice, lines: list[dict]) -> InvoiceAmounts:
     """Replace the invoice's lines with `lines` (validated dicts) and set its totals.
 
     Each dict: item (Item | None), description, quantity (Decimal), unit_price_paise,
-    tax_rate_bps, discount_bps. Saves the invoice's amount fields; caller holds the lock.
+    tax_rate_bps, discount_bps, and optionally hsn_sac_code and tax_type. A missing tax_type
+    is taken from the GSTINs (apps/invoices/gst.py). Saves the invoice's amount fields;
+    caller holds the lock.
     """
+    from apps.invoices.gst import suggested_tax_type
+
+    default_type = suggested_tax_type(invoice.workspace, invoice.party)
     computed = [
         compute_line(
             line["unit_price_paise"], line["quantity"], line["tax_rate_bps"], line["discount_bps"]
@@ -174,7 +179,7 @@ def replace_line_items(invoice: Invoice, lines: list[dict]) -> InvoiceAmounts:
             tax_rate_bps=line["tax_rate_bps"],
             discount_bps=line["discount_bps"],
             hsn_sac_code=line.get("hsn_sac_code", ""),
-            tax_type=line.get("tax_type", GstTaxType.IGST),
+            tax_type=line.get("tax_type") or default_type,
             subtotal_paise=amounts.subtotal_paise,
             discount_paise=amounts.discount_paise,
             tax_amount_paise=amounts.tax_amount_paise,

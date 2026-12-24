@@ -21,6 +21,7 @@ import { InvoiceSectionTabs } from '../InvoiceSectionTabs'
 import { LineItemsEditor } from '../LineItemsEditor'
 import { emptyRow, lineErrorsFromApi, rowsFromLines, validateRows, type LineRow } from '../lineRows'
 import { FREQUENCIES, FREQUENCY_LABELS, RECURRING_STATUS_LABELS, RECURRING_STATUS_TONES } from './labels'
+import { useAutoTaxType } from '../../../hooks/useTaxTypeSuggestion'
 
 interface HeaderValues {
   direction: InvoiceDirection
@@ -120,10 +121,13 @@ function RecurringForm({ recurring }: { recurring?: RecurringInvoice }) {
     mode: 'onBlur',
     reValidateMode: 'onChange',
   })
-  const [currency, frequency, startDate] = useWatch({
+  const [currency, frequency, startDate, partyId] = useWatch({
     control,
-    name: ['currency', 'frequency', 'start_date'],
+    name: ['currency', 'frequency', 'start_date', 'party_id'],
   })
+  // Changing the party re-sets every line's tax type from the GSTINs; opening an existing
+  // schedule keeps its saved choices.
+  const taxSuggestion = useAutoTaxType(partyId, rows, setRows, recurring?.party.id ?? null)
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null)
@@ -278,7 +282,7 @@ function RecurringForm({ recurring }: { recurring?: RecurringInvoice }) {
       </div>
 
       <h2 className="section-title">Line items</h2>
-      <LineItemsEditor rows={rows} onChange={setRows} errors={lineErrors} currency={currency} gst />
+      <LineItemsEditor rows={rows} onChange={setRows} errors={lineErrors} currency={currency} gst suggestion={taxSuggestion} />
 
       <label className="field">
         <span>Description</span>

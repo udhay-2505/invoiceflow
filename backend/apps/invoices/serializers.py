@@ -13,7 +13,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.documents.models import Document
-from apps.invoices import line_items, services
+from apps.invoices import gst, line_items, services
 from apps.invoices.models import GstTaxType, Invoice, RecurringInvoice
 from apps.items.models import Item
 from apps.parties.models import Party
@@ -83,6 +83,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
         for api_name, model_name in AMOUNT_FIELDS:
             data[api_name] = paise_to_str(getattr(invoice, model_name))
         data.update(self._status(invoice))
+        data.update(self._tax_type_suggestion(invoice))
         if self.context.get("include_line_items"):
             # Detail responses only. Empty for invoices that came from an uploaded document.
             data["line_items"] = [
@@ -93,6 +94,19 @@ class InvoiceSerializer(serializers.ModelSerializer):
                 line_items.invoice_gst_totals(invoice.line_items.all())
             )
         return data
+
+    def _tax_type_suggestion(self, invoice: Invoice) -> dict:
+        """suggested_tax_type from the workspace's and the party's GSTINs (None without a
+        party); tax_type_auto_detected is False when it's only the IGST fallback."""
+        if invoice.party is None:
+            return {"suggested_tax_type": None, "tax_type_auto_detected": False}
+        workspace = self.context.get("workspace") or invoice.workspace
+        return {
+            "suggested_tax_type": gst.get_tax_type_from_gstins(
+                workspace.gstin, invoice.party.gstin
+            ),
+            "tax_type_auto_detected": gst.tax_type_detected(workspace.gstin, invoice.party.gstin),
+        }
 
     def _status(self, invoice: Invoice) -> dict:
         # List querysets carry SQL annotations (services.annotate_status); a single
@@ -258,9 +272,8 @@ class LineItemInputSerializer(serializers.Serializer):
     hsn_sac_code = serializers.CharField(
         max_length=40, required=False, allow_blank=True, trim_whitespace=True, default=""
     )
-    tax_type = serializers.ChoiceField(
-        choices=GstTaxType.choices, required=False, default=GstTaxType.IGST
-    )
+    # Left out: taken from the GSTINs of the workspace and the invoice's party (see gst.py).
+    tax_type = serializers.ChoiceField(choices=GstTaxType.choices, required=False)
 
     def validate_hsn_sac_code(self, value: str) -> str:
         code = "".join(value.split()).upper()
@@ -304,7 +317,7 @@ class LineItemInputSerializer(serializers.Serializer):
             "tax_rate_bps": tax_rate,
             "discount_bps": attrs.get("discount_bps", 0),
             "hsn_sac_code": attrs.get("hsn_sac_code", ""),
-            "tax_type": attrs.get("tax_type", GstTaxType.IGST),
+            "tax_type": attrs.get("tax_type"),  # None: resolved when the lines are saved
         }
 
 
