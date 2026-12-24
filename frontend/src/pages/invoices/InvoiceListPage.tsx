@@ -1,4 +1,4 @@
-import { ChevronDown, Download, FileText, Plus, Search, SlidersHorizontal, Upload, X } from 'lucide-react'
+import { ChevronDown, Download, FileSpreadsheet, FileText, Plus, Search, SlidersHorizontal, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { exportInvoicesCsv } from '../../api/exports'
@@ -19,6 +19,7 @@ import { formatDate } from '../../utils/format'
 import '../../styles/pages/invoices.css'
 import { DirectionBadge, DisplayStatusBadge, PaymentProgress } from './components'
 import { ExportInvoicesDialog } from './ExportInvoicesDialog'
+import { ImportInvoicesDialog } from '../../components/import/ImportTables'
 import { formatAmount, timingHint, todayInTimezone } from './format'
 import { InvoiceActionDialogs, type InvoiceDialog } from './InvoiceActionDialogs'
 import { PartyFilter } from './PartyFilter'
@@ -130,6 +131,8 @@ export default function InvoiceListPage() {
   const partyId = params.get('party_id') ?? ''
   const [exporting, setExporting] = useState(false)
   const [showExport, setShowExport] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const canEdit = useMe().data?.role !== 'member' // UI hint; the server enforces roles
   const [toast, setToast] = useState<string | null>(null)
   const dismissToast = useCallback(() => setToast(null), [])
   const page = Math.max(1, Number(params.get('page')) || 1)
@@ -289,6 +292,16 @@ export default function InvoiceListPage() {
             >
               {exporting ? 'Exporting…' : 'Export'}
             </Button>
+            {canEdit && (
+              <Button
+                icon={<FileSpreadsheet size={14} aria-hidden="true" />}
+                onClick={() => setShowImport(true)}
+                aria-haspopup="dialog"
+                title="Add invoices from an Excel file"
+              >
+                Import
+              </Button>
+            )}
             <Button icon={<Upload size={14} aria-hidden="true" />} onClick={() => setShowUpload((open) => !open)} aria-expanded={showUpload}>
               {showUpload ? 'Close upload' : 'Upload'}
             </Button>
@@ -298,6 +311,8 @@ export default function InvoiceListPage() {
           </>
         }
       />
+
+      {showImport && <ImportInvoicesDialog onClose={() => setShowImport(false)} />}
 
       {showExport && (
         <ExportInvoicesDialog

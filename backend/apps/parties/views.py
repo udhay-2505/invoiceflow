@@ -1,13 +1,16 @@
 """Parties and custom-field definitions. Every queryset is scoped by WorkspaceScopeMixin."""
 
 from django.db.models import Prefetch, Q, RestrictedError
+from django.http import HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.invoices.services import party_activity
+from apps.parties import importer
 from apps.parties.models import CustomFieldDefinition, CustomFieldValue, Party
 from apps.parties.serializers import CustomFieldDefinitionSerializer, PartySerializer
 from apps.workspaces.audit import diff, log_action
@@ -16,6 +19,7 @@ from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
 from services.client_intelligence import party_financial_profile
+from utils.xlsx_import import parse_decisions, xlsx_response
 
 HTTP_METHODS = ["get", "post", "put", "delete", "head", "options"]
 
@@ -41,6 +45,7 @@ PARTY_AUDIT_FIELDS = (
     "phone",
     "billing_address",
     "gstin",
+    "pan",
     "bank_account_number",
     "notes",
     "is_archived",
@@ -79,6 +84,9 @@ class PartyViewSet(
                                 "payment_summary" (same invoices)
     PUT    /api/parties/{id}/   partial update (single-party responses carry the activity fields)
     DELETE /api/parties/{id}/   archives; ?hard=true deletes permanently
+    GET    /api/parties/import/template/   parties_template.xlsx
+    POST   /api/parties/import/preview/    file -> rows with new/duplicate/error (saves nothing)
+    POST   /api/parties/import/confirm/    file + decisions {"<row>": "update"} -> summary
     """
 
     serializer_class = PartySerializer
@@ -150,6 +158,31 @@ class PartyViewSet(
         if changes:
             log_action(request, party, "updated", changes)
         return self._with_activity(response)
+
+    # --- Excel import (template -> preview -> confirm); see apps/parties/importer.py ---
+
+    @action(detail=False, methods=["get"], url_path="import/template")
+    def import_template(self, request: Request) -> HttpResponse:
+        return xlsx_response(importer.template(), "parties_template.xlsx")
+
+    @action(
+        detail=False, methods=["post"], url_path="import/preview", parser_classes=[MultiPartParser]
+    )
+    def import_preview(self, request: Request) -> Response:
+        """Validate the uploaded file; nothing is saved."""
+        results, sample_rows = importer.analyse(self.get_workspace(), request.FILES.get("file"))
+        return Response(importer.preview_payload(results, sample_rows))
+
+    @action(
+        detail=False, methods=["post"], url_path="import/confirm", parser_classes=[MultiPartParser]
+    )
+    def import_confirm(self, request: Request) -> Response:
+        """Import the file again sent, with {"<row>": "update"} for duplicates to update."""
+        decisions = parse_decisions(request.data.get("decisions"))
+        summary = importer.confirm(
+            request, self.get_workspace(), request.FILES.get("file"), decisions
+        )
+        return Response(summary)
 
     @action(detail=True, methods=["get"], url_path="financial-profile")
     def financial_profile(self, request: Request, pk=None) -> Response:

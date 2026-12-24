@@ -9,6 +9,7 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.negotiation import DefaultContentNegotiation
+from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
@@ -17,6 +18,7 @@ from apps.export import xlsx
 from apps.export.views import log_export
 from apps.extraction import services as extraction_services
 from apps.invoices import gst as gst_rules
+from apps.invoices import importer as invoice_importer
 from apps.invoices import line_items as line_item_service
 from apps.invoices import portal as invoice_portal
 from apps.invoices import services
@@ -47,6 +49,7 @@ from invoiceflow.utils.exceptions import Conflict
 from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
+from utils.xlsx_import import parse_decisions, xlsx_response
 
 
 def invoice_snapshot(invoice: Invoice) -> dict:
@@ -142,6 +145,9 @@ class InvoiceViewSet(
                                         removes its documents too (409 if it has payments)
     POST   /api/invoices/manual/        create a confirmed invoice from line items (Phase 9)
     GET    /api/invoices/next-number/?direction=   preview the next auto-generated number
+    GET    /api/invoices/import/template/   invoices_template.xlsx
+    POST   /api/invoices/import/preview/    file -> new/duplicate/error per invoice (saves nothing)
+    POST   /api/invoices/import/confirm/    file + decisions {"<invoice no>": "update"} -> summary
     GET    /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue
                                         Excel download of confirmed, active invoices
                                         (optional &direction=&party_id=); see
@@ -333,6 +339,32 @@ class InvoiceViewSet(
         body["duplicate_warning"] = bool(duplicates)
         body["duplicate_invoice_ids"] = [str(i) for i in duplicates]
         return Response(body, status=status.HTTP_201_CREATED)
+
+    # --- Excel import (template -> preview -> confirm); see apps/invoices/importer.py ---
+
+    @action(detail=False, methods=["get"], url_path="import/template")
+    def import_template(self, request: Request) -> HttpResponse:
+        return xlsx_response(invoice_importer.template(), "invoices_template.xlsx")
+
+    @action(
+        detail=False, methods=["post"], url_path="import/preview", parser_classes=[MultiPartParser]
+    )
+    def import_preview(self, request: Request) -> Response:
+        """Validate the uploaded file; nothing is saved."""
+        workspace = self.get_workspace()
+        groups, sample_rows = invoice_importer.analyse(workspace, request.FILES.get("file"))
+        return Response(invoice_importer.preview_payload(workspace, groups, sample_rows))
+
+    @action(
+        detail=False, methods=["post"], url_path="import/confirm", parser_classes=[MultiPartParser]
+    )
+    def import_confirm(self, request: Request) -> Response:
+        """Import the file again sent, with {"<invoice no>": "update"} for duplicates to update."""
+        decisions = parse_decisions(request.data.get("decisions"))
+        summary = invoice_importer.confirm(
+            request, self.get_workspace(), request.FILES.get("file"), decisions
+        )
+        return Response(summary)
 
     @action(detail=False, methods=["get"], url_path="next-number")
     def next_number(self, request: Request) -> Response:

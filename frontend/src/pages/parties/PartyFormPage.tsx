@@ -21,6 +21,7 @@ import {
   validateBankAccount,
   validateEmail,
   validateGstin,
+  validatePan,
   validatePhone,
 } from '../../utils/validators'
 import { PARTY_TYPE_LABELS } from './labels'
@@ -36,6 +37,7 @@ interface FormValues {
   phone: string
   billing_address: string
   gstin: string
+  pan: string
   bank_account_number: string
   notes: string
   /** Custom field values keyed by definition id. */
@@ -52,6 +54,7 @@ const STANDARD_FIELDS = [
   'phone',
   'billing_address',
   'gstin',
+  'pan',
   'bank_account_number',
   'notes',
 ] as const
@@ -68,6 +71,7 @@ function toFormValues(party?: Party): FormValues {
     phone: party?.phone ?? '',
     billing_address: party?.billing_address ?? '',
     gstin: party?.gstin ?? '',
+    pan: party?.pan ?? '',
     bank_account_number: party?.bank_account_number ?? '',
     notes: party?.notes ?? '',
     custom: Object.fromEntries(
@@ -358,6 +362,12 @@ export default function PartyFormPage() {
               'GSTIN',
               validateGstin,
               { maxLength: 15, placeholder: '27AAPFU0939F1ZV', className: 'uppercase' },
+            )}
+            {textField(
+              'pan',
+              'PAN',
+              validatePan,
+              { maxLength: 10, placeholder: 'AAPFU0939F', className: 'uppercase' },
             )}
             {textField(
               'bank_account_number',

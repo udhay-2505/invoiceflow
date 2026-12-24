@@ -12,6 +12,7 @@ export function Modal({
   children,
   closeDisabled = false,
   wide = false,
+  className = '',
 }: {
   title: string
   onClose: () => void
@@ -20,6 +21,8 @@ export function Modal({
   closeDisabled?: boolean
   /** 720px instead of 560px, for forms with tables. */
   wide?: boolean
+  /** Extra class on the <dialog>, e.g. for a wider layout. */
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
 
@@ -32,7 +35,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`modal ui-modal${wide ? ' ui-modal-wide' : ''}`}
+      className={`modal ui-modal${wide ? ' ui-modal-wide' : ''}${className ? ` ${className}` : ''}`}
       aria-labelledby="modal-title"
       onCancel={(e) => {
         e.preventDefault() // Escape: close through React state instead

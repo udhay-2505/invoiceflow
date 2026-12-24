@@ -91,6 +91,7 @@ class Party(models.Model):
     phone = models.CharField(max_length=20, blank=True)
     billing_address = models.TextField(blank=True)
     gstin = models.CharField(max_length=15, blank=True)
+    pan = models.CharField(max_length=10, blank=True, default="")
     bank_account_number = models.CharField(max_length=50, blank=True)
     notes = models.TextField(blank=True)
     is_archived = models.BooleanField(default=False)

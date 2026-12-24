@@ -146,6 +146,8 @@ export interface Party {
   phone: string
   billing_address: string
   gstin: string
+  /** 10 characters; '' when not known. */
+  pan: string
   bank_account_number: string
   notes: string
   is_archived: boolean

@@ -110,6 +110,7 @@ export default function PartyDetailPage() {
             <Field label="Email" value={party.email} />
             <Field label="Phone" value={party.phone} />
             <Field label="GSTIN" value={party.gstin} />
+            <Field label="PAN" value={party.pan} />
             <Field label="Bank account" value={party.bank_account_number} />
             <Field label="Billing address" value={party.billing_address} />
             <Field label="Notes" value={party.notes} />

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ImportPartiesDialog } from '../../components/import/ImportTables'
+import { useMe } from '../../hooks/useAuth'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { errorMessage } from '../../api/client'
 import { useCustomTypes, useParties } from '../../hooks/useParties'
@@ -21,6 +23,8 @@ const TYPE_TABS: { value: '' | PartyType; label: string }[] = [
 
 export default function PartyListPage() {
   const [toast, setToast] = useState<string | null>(null)
+  const [showImport, setShowImport] = useState(false)
+  const canEdit = useMe().data?.role !== 'member' // UI hint; the server enforces roles
   const dismissToast = useCallback(() => setToast(null), [])
   const copyLink = async (path: string) => {
     const url = `${window.location.origin}${path}`
@@ -81,10 +85,18 @@ export default function PartyListPage() {
     <>
       <div className="page-header">
         <h1>Customers &amp; suppliers</h1>
-        <Link to="/parties/new" className="btn-primary">
-          Add party
-        </Link>
+        <div className="page-header-actions">
+          {canEdit && (
+            <button type="button" className="btn-secondary" onClick={() => setShowImport(true)} aria-haspopup="dialog">
+              Import
+            </button>
+          )}
+          <Link to="/parties/new" className="btn-primary">
+            Add party
+          </Link>
+        </div>
       </div>
+      {showImport && <ImportPartiesDialog onClose={() => setShowImport(false)} />}
 
       <div className="toolbar">
         <div className="segmented" role="group" aria-label="Party type">

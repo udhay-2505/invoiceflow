@@ -125,6 +125,7 @@ class PartySerializer(serializers.ModelSerializer):
     email = serializers.CharField(max_length=255, required=False, allow_blank=True)
     phone = serializers.CharField(max_length=30, required=False, allow_blank=True)
     gstin = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    pan = serializers.CharField(max_length=20, required=False, allow_blank=True)
     bank_account_number = serializers.CharField(max_length=40, required=False, allow_blank=True)
     billing_address = serializers.CharField(max_length=1000, required=False, allow_blank=True)
     notes = serializers.CharField(max_length=5000, required=False, allow_blank=True)
@@ -144,6 +145,7 @@ class PartySerializer(serializers.ModelSerializer):
             "phone",
             "billing_address",
             "gstin",
+            "pan",
             "bank_account_number",
             "notes",
             "is_archived",
@@ -181,6 +183,9 @@ class PartySerializer(serializers.ModelSerializer):
 
     def validate_gstin(self, value: str) -> str:
         return _apply(validators.clean_gstin, value)
+
+    def validate_pan(self, value: str) -> str:
+        return _apply(validators.clean_pan, value)
 
     def validate_bank_account_number(self, value: str) -> str:
         return _apply(validators.clean_bank_account, value)
