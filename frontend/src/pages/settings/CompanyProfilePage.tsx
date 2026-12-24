@@ -4,7 +4,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { errorMessage } from '../../api/client'
 import { useDeleteLogo, useUpdateSettings, useUploadLogo, useWorkspaceSettings } from '../../hooks/useSettings'
 import type { ApiErrorBody, WorkspaceSettings } from '../../types/api'
-import { maxLength, validateEmail, validateGstin, validatePan, validatePhone } from '../../utils/validators'
+import { maxLength, validateEmail, validateGstin, validateIfsc, validatePan, validatePhone } from '../../utils/validators'
 import { applySettingsErrors } from './useSettingsForm'
 import { PageSkeleton } from '../../components/ui/Skeleton'
 
@@ -25,6 +25,12 @@ const FIELDS = [
   'state',
   'pincode',
   'country',
+  'bank_account_name',
+  'bank_account_number',
+  'bank_account_type',
+  'bank_ifsc',
+  'bank_address',
+  'terms_and_conditions',
 ] as const
 type ProfileValues = Pick<WorkspaceSettings, (typeof FIELDS)[number]>
 
@@ -163,6 +169,15 @@ function ProfileForm({ settings }: { settings: WorkspaceSettings }) {
     </label>
   )
 
+  const area = (name: (typeof FIELDS)[number], label: string, rows: number, rules: object, hint?: string) => (
+    <label className="field">
+      <span>{label}</span>
+      <textarea rows={rows} aria-invalid={!!errors[name]} {...register(name, rules)} />
+      {hint && <small className="muted">{hint}</small>}
+      {errors[name] && <small className="field-error">{errors[name]?.message}</small>}
+    </label>
+  )
+
   return (
     <form className="form-card settings-form" onSubmit={onSubmit} noValidate>
       {formError && (
@@ -201,6 +216,30 @@ function ProfileForm({ settings }: { settings: WorkspaceSettings }) {
         )}
         {text('country', 'Country', { validate: maxLength(100) }, { placeholder: 'IN' })}
       </div>
+      <h2 className="section-title">Bank details</h2>
+      <p className="muted settings-hint">
+        Filled in on new shipping invoices; you can change them on each invoice, and each invoice keeps its own copy.
+      </p>
+      <div className="form-grid">
+        {text('bank_account_name', 'Account name', { validate: maxLength(200) })}
+        {text('bank_account_number', 'Account number', { validate: maxLength(50) }, { inputMode: 'numeric' })}
+        {text('bank_account_type', 'Account type', { validate: maxLength(50) }, { placeholder: 'e.g. Current' })}
+        {text('bank_ifsc', 'IFSC', { validate: validateIfsc }, { placeholder: 'HDFC0001234', autoCapitalize: 'characters' })}
+      </div>
+      {area('bank_address', 'Bank address', 2, {
+        validate: (v: string) => (v.split('\n').length > 6 ? 'Keep the bank address to 6 lines.' : true),
+      })}
+      <h2 className="section-title">Terms &amp; conditions</h2>
+      {area(
+        'terms_and_conditions',
+        'Terms printed on shipping invoices',
+        4,
+        {
+          validate: (v: string) =>
+            v.length > 3000 ? 'Keep it under 3000 characters.' : v.split('\n').length > 20 ? 'Keep it to 20 lines.' : true,
+        },
+        'One term per line, numbered as you want it printed. Leave empty to print none.',
+      )}
       <div className="form-actions">
         {saved && !isDirty && (
           <span className="save-state" role="status">

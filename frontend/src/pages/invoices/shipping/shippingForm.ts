@@ -4,14 +4,22 @@
  * which is the one that's enforced.
  */
 import type { ShippingDetailsInput } from '../../../api/invoices'
-import type { ShippingDetails } from '../../../types/api'
-import { validateGstin } from '../../../utils/validators'
+import type { ShippingDetails, WorkspaceSettings } from '../../../types/api'
+import { validateGstin, validateIfsc } from '../../../utils/validators'
 
 export type ShippingTextField = Exclude<keyof ShippingDetailsInput, 'container_numbers'>
 
 export interface ShippingFormValues extends Record<ShippingTextField, string> {
   container_numbers: string[]
 }
+
+export const BANK_FIELDS = [
+  'bank_account_name',
+  'bank_account_number',
+  'bank_account_type',
+  'bank_ifsc',
+  'bank_address',
+] as const
 
 export const SHIPPING_TEXT_FIELDS: ShippingTextField[] = [
   'consignee_name',
@@ -72,7 +80,6 @@ export const MAX_LENGTH: Record<ShippingTextField, number> = {
   bank_address: 2000,
 }
 
-const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/
 const CONTAINER_RE = /^[A-Z0-9-]{1,30}$/
 
 export function emptyShipping(): ShippingFormValues {
@@ -87,6 +94,13 @@ export function shippingFromDetails(details: ShippingDetails): ShippingFormValue
   return values
 }
 
+/** New shipping invoices start with the workspace's bank details (Settings > Company profile). */
+export function shippingWithWorkspaceBank(values: ShippingFormValues, settings: WorkspaceSettings): ShippingFormValues {
+  const blank = BANK_FIELDS.every((field) => !values[field].trim())
+  if (!blank) return values
+  return { ...values, ...Object.fromEntries(BANK_FIELDS.map((field) => [field, settings[field] ?? ''])) }
+}
+
 export const normaliseContainer = (value: string) => value.replace(/\s+/g, '').toUpperCase()
 
 /** Client-side checks; {field: message}, empty when valid. */
@@ -97,8 +111,8 @@ export function shippingErrors(values: ShippingFormValues): Record<string, strin
   }
   const gstin = validateGstin(values.consignee_gstin)
   if (gstin !== true) errors.consignee_gstin = gstin
-  const ifsc = values.bank_ifsc.trim().toUpperCase()
-  if (ifsc && !IFSC_RE.test(ifsc)) errors.bank_ifsc = 'Enter an 11-character IFSC, e.g. HDFC0001234.'
+  const ifsc = validateIfsc(values.bank_ifsc)
+  if (ifsc !== true) errors.bank_ifsc = ifsc
   const bad = values.container_numbers.map(normaliseContainer).filter((n) => n && !CONTAINER_RE.test(n))
   if (bad.length) errors.container_numbers = `Letters, digits and hyphens only: ${bad.slice(0, 3).join(', ')}`
   return errors

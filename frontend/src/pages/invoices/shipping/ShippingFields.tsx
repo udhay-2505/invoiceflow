@@ -65,7 +65,7 @@ const SECTIONS: { title: string; note?: string; fields: FieldSpec[] }[] = [
   },
   {
     title: 'Bank details',
-    note: 'Printed on the invoice for payment.',
+    note: 'Filled in from Settings › Company profile. Changes here apply to this invoice only.',
     fields: [
       { name: 'bank_account_name', label: 'Account name' },
       { name: 'bank_account_number', label: 'Account number' },

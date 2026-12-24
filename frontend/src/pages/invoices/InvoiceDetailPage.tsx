@@ -132,7 +132,7 @@ export default function InvoiceDetailPage() {
             <Link to="/invoices" className="ui-btn-icon" aria-label="All invoices" title="All invoices">
               <ArrowLeft size={16} aria-hidden="true" />
             </Link>
-            {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : 'Invoice (no number)'}
+            {invoice.invoice_number ? `Invoice ${invoice.display_number || invoice.invoice_number}` : 'Invoice (no number)'}
             <DirectionBadge direction={invoice.direction} />
             {invoice.invoice_type === 'shipping' && <Badge tone="info">Shipping</Badge>}
           </span>

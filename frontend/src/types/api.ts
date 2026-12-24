@@ -230,6 +230,8 @@ export interface Invoice {
   line_items?: InvoiceLineItem[]
   /** 'shipping' when the invoice has shipping details. */
   invoice_type?: 'standard' | 'shipping'
+  /** The number as printed: "IMP/26-27/045" for a shipping invoice with a prefix. */
+  display_number?: string | null
   /** Detail only; null for a standard invoice. */
   shipping_details?: ShippingDetails | null
   /** From the workspace's and party's GSTINs; null without a party. */
@@ -587,6 +589,14 @@ export interface WorkspaceSettings {
   /** Accent color, #rrggbb (default #1a56db). */
   letterhead_color: string
   letterhead_footer: string
+  /** Bank details: prefilled into new shipping invoices (each keeps its own copy). */
+  bank_account_name: string
+  bank_account_number: string
+  bank_account_type: string
+  bank_ifsc: string
+  bank_address: string
+  /** Printed on shipping invoice PDFs; blank prints none. */
+  terms_and_conditions: string
   /** Authenticated URL (versioned), or null when there's no logo. */
   logo_url: string | null
   /** True when emails are really sent (Resend key set), not just printed to the terminal. */

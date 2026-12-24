@@ -89,6 +89,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
         data.update(self._tax_type_suggestion(invoice))
         details = shipping.get_details(invoice)
         data["invoice_type"] = "shipping" if details else "standard"
+        # As printed: "IMP/26-27/045" for a shipping invoice with a prefix.
+        data["display_number"] = (
+            shipping.display_number(invoice, details, self.context.get("workspace")) or None
+        )
         if self.context.get("include_line_items"):
             data["shipping_details"] = shipping.payload(details) if details else None
             # Detail responses only. Empty for invoices that came from an uploaded document.

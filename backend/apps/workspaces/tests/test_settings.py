@@ -43,6 +43,8 @@ class TestSettings:
             "logo_url", "email_configured", "razorpay_enabled", "razorpay_key_id_masked",
             "letterhead_tagline", "letterhead_address", "letterhead_phone", "letterhead_email",
             "letterhead_website", "letterhead_color", "letterhead_footer",
+            "bank_account_name", "bank_account_number", "bank_account_type", "bank_ifsc",
+            "bank_address", "terms_and_conditions",
         }  # fmt: skip
         assert set(data) == expected
         assert data["id"] == str(user.profile.workspace.id)
@@ -524,3 +526,53 @@ class TestLetterhead:
 
         assert text_color_on(colors.HexColor("#1a56db")) == colors.white
         assert text_color_on(colors.HexColor("#facc15")) != colors.white
+
+
+class TestBankAndTerms:
+    def test_new_workspace_has_default_terms_and_no_bank(self, auth_client):
+        from apps.workspaces.models import DEFAULT_TERMS_AND_CONDITIONS
+
+        data = auth_client.get(SETTINGS).json()["data"]
+        assert data["terms_and_conditions"] == DEFAULT_TERMS_AND_CONDITIONS
+        assert DEFAULT_TERMS_AND_CONDITIONS.startswith(
+            "1. Payment terms: 30 days from bill date.\n2. "
+        )
+        assert data["bank_account_name"] == data["bank_ifsc"] == ""
+
+    def test_saves_and_tidies(self, auth_client):
+        response = put(
+            auth_client,
+            bank_account_name="  Demo   Logistics ",
+            bank_account_number="1234 5678 9012",
+            bank_account_type="Current",
+            bank_ifsc="hdfc0001234",
+            bank_address=" HDFC Bank \n\n  Gandhidham  ",
+            terms_and_conditions="1.  Net 15.\n\n2. Interest at 18% after the due date. ",
+        )
+        assert response.status_code == 200, response.json()
+        data = response.json()["data"]
+        assert data["bank_account_name"] == "Demo Logistics"
+        assert data["bank_account_number"] == "123456789012"
+        assert data["bank_ifsc"] == "HDFC0001234"
+        assert data["bank_address"] == "HDFC Bank\nGandhidham"
+        assert data["terms_and_conditions"] == "1. Net 15.\n2. Interest at 18% after the due date."
+
+    def test_terms_can_be_cleared(self, auth_client):
+        response = put(auth_client, terms_and_conditions="")
+        assert response.status_code == 200
+        assert response.json()["data"]["terms_and_conditions"] == ""
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("bank_ifsc", "HDFC123"),
+            ("bank_address", "\n".join("line" for _ in range(7))),
+            ("terms_and_conditions", "x" * 3001),
+            ("terms_and_conditions", "\n".join(f"{n}. term" for n in range(21))),
+            ("bank_account_name", "x" * 201),
+        ],
+    )
+    def test_validation(self, auth_client, field, value):
+        response = put(auth_client, **{field: value})
+        assert response.status_code == 422
+        assert field in response.json()["error"]["fields"]

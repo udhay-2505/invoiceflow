@@ -22,6 +22,7 @@ import {
   shippingErrors,
   shippingErrorsFromApi,
   shippingPayload,
+  shippingWithWorkspaceBank,
   type ShippingFormValues,
 } from './shipping/shippingForm'
 
@@ -185,7 +186,10 @@ export function ManualInvoiceForm() {
               key={value}
               type="button"
               aria-pressed={invoiceType === value}
-              onClick={() => setInvoiceType(value)}
+              onClick={() => {
+                setInvoiceType(value)
+                if (value === 'shipping' && settings) setShipping((current) => shippingWithWorkspaceBank(current, settings))
+              }}
             >
               {label}
             </button>

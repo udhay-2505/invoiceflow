@@ -499,7 +499,7 @@ export default function InvoiceListPage() {
                           className="row-link"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {inv.invoice_number || <span className="muted">(no number)</span>}
+                          {inv.display_number || inv.invoice_number || <span className="muted">(no number)</span>}
                         </Link>
                         {inv.is_duplicate_flag && (
                           <Badge tone="warning" className="dup-badge" title="Possible duplicate">

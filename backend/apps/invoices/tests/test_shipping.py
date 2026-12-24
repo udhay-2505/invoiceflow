@@ -320,6 +320,113 @@ class TestApi:
         assert entry.changes["port"] == {"before": None, "after": "Kandla"}
 
 
+class TestWorkspaceDefaults:
+    BANK = {
+        "bank_account_name": "Acme Traders",
+        "bank_account_number": "50200012345678",
+        "bank_account_type": "Current",
+        "bank_ifsc": "HDFC0004321",
+        "bank_address": "HDFC Bank, Ahmedabad",
+    }
+
+    @pytest.fixture
+    def banked(self, user):
+        workspace = user.profile.workspace
+        for field, value in self.BANK.items():
+            setattr(workspace, field, value)
+        workspace.save()
+        return workspace
+
+    def test_new_shipping_invoice_copies_the_workspace_bank(self, auth_client, party, banked):
+        data = create(auth_client, party, shipping={"port": "Mundra"})
+        details = data["shipping_details"]
+        assert {field: details[field] for field in self.BANK} == self.BANK
+
+    def test_invoice_values_override_and_are_kept(self, auth_client, party, banked):
+        data = create(auth_client, party, shipping={"bank_ifsc": "SBIN0000001"})
+        details = data["shipping_details"]
+        assert details["bank_ifsc"] == "SBIN0000001"
+        assert details["bank_account_name"] == ""  # any bank field sent: used exactly as sent
+
+        banked.bank_ifsc = "ICIC0000002"  # later workspace changes don't touch it
+        banked.save()
+        response = auth_client.put(
+            f"/api/invoices/{data['id']}/shipping/", {"port": "Kandla"}, format="json"
+        )
+        assert response.json()["data"]["shipping_details"]["bank_ifsc"] == "SBIN0000001"
+
+    def test_put_on_a_standard_invoice_copies_the_bank(self, auth_client, party, banked):
+        invoice = create(auth_client, party, shipping=None)
+        response = auth_client.put(
+            f"/api/invoices/{invoice['id']}/shipping/", {"port": "Kandla"}, format="json"
+        )
+        assert response.json()["data"]["shipping_details"]["bank_ifsc"] == "HDFC0004321"
+
+    def test_pdf_prints_the_workspace_terms(self, auth_client, party, user):
+        workspace = user.profile.workspace
+        workspace.terms_and_conditions = "1. Net 15.\n2. Interest at 18% p.a. after the due date."
+        workspace.save()
+        invoice = create(auth_client, party)
+        text = pdf_text(auth_client, invoice["id"])
+        assert "1. Net 15." in text and "2. Interest at 18% p.a. after the due date." in text
+        assert "30 days from bill date" not in text
+
+    def test_pdf_prints_the_default_terms(self, auth_client, party):
+        text = pdf_text(auth_client, create(auth_client, party)["id"])
+        assert "1. Payment terms: 30 days from bill date." in text
+        assert (
+            "2. Please make the payment specified to the bank account mentioned in the bill."
+            in text
+        )
+
+    def test_pdf_without_terms(self, auth_client, party, user):
+        workspace = user.profile.workspace
+        workspace.terms_and_conditions = ""
+        workspace.save()
+        text = pdf_text(auth_client, create(auth_client, party)["id"])
+        assert "TERMS & CONDITIONS" not in text and "R. Patel" in text
+
+
+class TestDisplayNumber:
+    def test_list_and_detail_show_the_prefixed_number(self, auth_client, party):
+        shipped = create(auth_client, party, invoice_number="045")
+        plain = create(auth_client, party, shipping=None, invoice_number="046")
+        no_prefix = create(auth_client, party, shipping={"port": "Mundra"}, invoice_number="047")
+        already = create(
+            auth_client,
+            party,
+            shipping={"invoice_number_prefix": "IMP/"},
+            invoice_number="IMP/048",
+        )
+        assert shipped["display_number"] == "IMP/26-27/045"
+        assert shipped["invoice_number"] == "045"  # stored number unchanged
+        rows = {row["id"]: row for row in auth_client.get("/api/invoices/").json()["data"]}
+        assert rows[shipped["id"]]["display_number"] == "IMP/26-27/045"
+        assert rows[plain["id"]]["display_number"] == "046"
+        assert rows[no_prefix["id"]]["display_number"] == "047"
+        assert rows[already["id"]]["display_number"] == "IMP/048"
+
+    def test_replaces_the_workspace_numbering_prefix(self, auth_client, party, user):
+        auto = create(auth_client, party)  # auto-numbered INV-0001
+        assert auto["invoice_number"] == "INV-0001"
+        assert auto["display_number"] == "IMP/26-27/0001"
+        bill = create(auth_client, party, direction="outgoing", invoice_number="BILL-0007")
+        assert bill["display_number"] == "IMP/26-27/0007"
+        odd = create(auth_client, party, invoice_number="INV-")  # nothing after the prefix
+        assert odd["display_number"] == "IMP/26-27/INV-"
+
+    def test_excel_export_uses_it(self, auth_client, party):
+        from openpyxl import load_workbook
+
+        create(auth_client, party, invoice_number="045")
+        create(auth_client, party, shipping=None, invoice_number="046")
+        response = auth_client.get("/api/invoices/export/?format=xlsx")
+        assert response.status_code == 200
+        sheet = load_workbook(io.BytesIO(response.content)).active
+        numbers = sorted(row[0] for row in sheet.iter_rows(min_row=2, values_only=True))
+        assert numbers == ["046", "IMP/26-27/045"]
+
+
 class TestPdf:
     def test_shipping_layout(self, auth_client, party, gujarat):
         invoice = create(

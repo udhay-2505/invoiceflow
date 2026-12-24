@@ -29,7 +29,7 @@ from openpyxl.utils import get_column_letter
 from rest_framework.exceptions import ValidationError
 
 from apps.invoices import line_items as line_math
-from apps.invoices import services
+from apps.invoices import services, shipping
 from apps.invoices.filters import parse_date_range, parse_direction, parse_uuid_param
 from apps.invoices.models import Invoice
 from apps.parties.models import Party
@@ -124,7 +124,7 @@ def export_queryset(
     if date_to:
         qs = qs.filter(invoice_date__lte=date_to)
     return (
-        qs.select_related("party")
+        qs.select_related("party", "shipping_details", "workspace")
         .prefetch_related("line_items")
         .order_by("invoice_date", "invoice_number", "created_at")
     )
@@ -154,7 +154,7 @@ def invoice_row(inv: Invoice) -> list:
     codes = list(dict.fromkeys(line.hsn_sac_code for line in lines if line.hsn_sac_code))
     gst = line_math.invoice_gst_totals(lines) if lines else None
     return [
-        clean_text(inv.invoice_number),
+        clean_text(shipping.display_number(inv)),  # with the shipping prefix, as printed
         inv.invoice_date,
         inv.due_date,
         clean_text(party.display_name if party else ""),

@@ -5,7 +5,9 @@ Derived on every save, never taken from the client:
                      2027-03-31 -> "2026-27", 2027-04-01 -> "2027-28"; "" without a date
     state_code       first two digits of the workspace GSTIN (kept as entered when the
                      workspace has no valid GSTIN); state defaults to that code's name
-    consignee_state_code / consignee_state   from the consignee GSTIN when left blank
+    consignee_state_code / consignee_state   from the consignee GSTIN when it is valid
+    bank_*           copied from the workspace's bank details when a new shipping invoice is
+                     created without any (the invoice keeps its own copy after that)
     roundoff_amount  paise that bring the line total to the nearest whole rupee (half up),
                      -49..50; the invoice's total_paise includes it
 
@@ -50,11 +52,15 @@ EDITABLE_FIELDS = (
     "bank_address",
 )
 
-DEFAULT_TERMS = [
-    "Please quote the invoice number with your payment.",
-    "Payment by bank transfer to the account above, or as agreed in writing.",
-    "E. & O.E. (errors and omissions excepted).",
-]
+
+# Prefilled from the workspace's bank details on a new shipping invoice.
+BANK_FIELDS = (
+    "bank_account_name",
+    "bank_account_number",
+    "bank_account_type",
+    "bank_ifsc",
+    "bank_address",
+)
 
 
 def financial_year(day: date | None) -> str:
@@ -113,9 +119,12 @@ def apply_roundoff(invoice: Invoice, details: ShippingDetails | None) -> None:
 def save_details(invoice: Invoice, data: dict) -> ShippingDetails:
     """Create or update the invoice's shipping details from validated `data`, re-derive the
     computed fields and the invoice total. Caller holds the invoice row lock."""
-    details = ShippingDetails.objects.filter(invoice=invoice).first() or ShippingDetails(
-        invoice=invoice
-    )
+    details = ShippingDetails.objects.filter(invoice=invoice).first()
+    if details is None:
+        details = ShippingDetails(invoice=invoice)
+        if not any(field in data for field in BANK_FIELDS):
+            for field in BANK_FIELDS:
+                setattr(details, field, getattr(invoice.workspace, field))
     for field in EDITABLE_FIELDS:
         if field in data:
             setattr(details, field, data[field])
@@ -131,6 +140,28 @@ def remove_details(invoice: Invoice) -> None:
     ShippingDetails.objects.filter(invoice=invoice).delete()
     apply_roundoff(invoice, None)
     invoice.save(update_fields=["total_paise", "updated_at"])
+
+
+def display_number(invoice: Invoice, details: ShippingDetails | None = None, workspace=None) -> str:
+    """The number as printed. For a shipping invoice with a prefix, the prefix takes the place
+    of the workspace's numbering prefix: "INV-0045" -> "IMP/26-27/0045", "045" ->
+    "IMP/26-27/045"; a number that already starts with it is left alone. Otherwise the plain
+    number ("" if none). Pass `workspace` to save a query when it's at hand."""
+    number = invoice.invoice_number or ""
+    if details is None:
+        details = get_details(invoice)
+    prefix = details.invoice_number_prefix if details else ""
+    if not number or not prefix or number.startswith(prefix):
+        return number
+    workspace = workspace or invoice.workspace
+    auto_prefix = (
+        workspace.bill_prefix
+        if invoice.direction == Invoice.Direction.OUTGOING
+        else workspace.invoice_prefix
+    )
+    if auto_prefix and number.startswith(auto_prefix) and len(number) > len(auto_prefix):
+        number = number[len(auto_prefix) :]
+    return f"{prefix}{number}"
 
 
 def get_details(invoice: Invoice) -> ShippingDetails | None:

@@ -42,6 +42,19 @@ LETTERHEAD_FIELDS = [
     "letterhead_footer",
 ]
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+IFSC_RE = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
+
+BANK_FIELDS = [
+    "bank_account_name",
+    "bank_account_number",
+    "bank_account_type",
+    "bank_ifsc",
+    "bank_address",
+]
+# Free text whose line breaks matter: each line is tidied, the breaks kept.
+MULTILINE_FIELDS = ("letterhead_address", "bank_address", "terms_and_conditions")
+TERMS_MAX_LENGTH = 3000
+TERMS_MAX_LINES = 20
 
 SETTINGS_FIELDS = [
     "name",
@@ -69,6 +82,8 @@ SETTINGS_FIELDS = [
     "default_tax_rate_bps",
     "reminder_window_days",
     *LETTERHEAD_FIELDS,
+    *BANK_FIELDS,
+    "terms_and_conditions",
 ]
 
 LOGO_URL = "/api/workspace/logo/serve/"
@@ -147,6 +162,8 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
                 "letterhead_email",
                 "letterhead_website",
                 "letterhead_footer",
+                *BANK_FIELDS,
+                "terms_and_conditions",
             )
         } | {"name": {"required": False}, "letterhead_color": {"required": False}}
 
@@ -169,7 +186,7 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
     def validate(self, attrs: dict) -> dict:
         for field, value in list(attrs.items()):
             if isinstance(value, str):
-                if field == "letterhead_address":  # multiline: tidy each line, keep breaks
+                if field in MULTILINE_FIELDS:  # tidy each line, keep the breaks
                     lines = (" ".join(line.split()) for line in value.strip().splitlines())
                     attrs[field] = "\n".join(line for line in lines if line)
                 elif field in ("website", "letterhead_website"):
@@ -212,6 +229,19 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer):
                 errors["letterhead_color"] = ["Use a hex color such as #1a56db."]
         if "letterhead_address" in attrs and attrs["letterhead_address"].count("\n") >= 6:
             errors["letterhead_address"] = ["Keep the address to 6 lines."]
+        if "bank_account_number" in attrs:
+            attrs["bank_account_number"] = attrs["bank_account_number"].replace(" ", "")
+        if attrs.get("bank_ifsc"):
+            attrs["bank_ifsc"] = attrs["bank_ifsc"].upper()
+            if not IFSC_RE.match(attrs["bank_ifsc"]):
+                errors["bank_ifsc"] = ["Enter an 11-character IFSC, e.g. HDFC0001234."]
+        if "bank_address" in attrs and attrs["bank_address"].count("\n") >= 6:
+            errors["bank_address"] = ["Keep the bank address to 6 lines."]
+        terms = attrs.get("terms_and_conditions")
+        if terms and len(terms) > TERMS_MAX_LENGTH:
+            errors["terms_and_conditions"] = [f"Keep it under {TERMS_MAX_LENGTH} characters."]
+        elif terms and terms.count("\n") >= TERMS_MAX_LINES:
+            errors["terms_and_conditions"] = [f"Keep it to {TERMS_MAX_LINES} lines."]
         if "timezone" in attrs and attrs["timezone"] not in available_timezones():
             errors["timezone"] = ["Unknown timezone."]
         for prefix in ("invoice_prefix", "bill_prefix", "est_prefix"):

@@ -5,6 +5,12 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+# Printed on shipping invoices (Settings > Company profile); a new workspace starts with this.
+DEFAULT_TERMS_AND_CONDITIONS = (
+    "1. Payment terms: 30 days from bill date.\n"
+    "2. Please make the payment specified to the bank account mentioned in the bill."
+)
+
 
 class Workspace(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -34,6 +40,14 @@ class Workspace(models.Model):
     letterhead_website = models.URLField(blank=True)
     letterhead_color = models.CharField(max_length=7, default="#1a56db")
     letterhead_footer = models.CharField(max_length=300, blank=True)
+    # Bank details (Settings > Company profile): prefilled into new shipping invoices, which
+    # keep their own copy. Terms are printed on shipping invoice PDFs (blank: none).
+    bank_account_name = models.CharField(max_length=200, blank=True)
+    bank_account_number = models.CharField(max_length=50, blank=True)
+    bank_account_type = models.CharField(max_length=50, blank=True)
+    bank_ifsc = models.CharField(max_length=20, blank=True)
+    bank_address = models.TextField(blank=True)
+    terms_and_conditions = models.TextField(blank=True, default=DEFAULT_TERMS_AND_CONDITIONS)
 
     default_currency = models.CharField(max_length=3, default="INR")
     default_payment_terms_days = models.IntegerField(null=True, blank=True)  # null = none

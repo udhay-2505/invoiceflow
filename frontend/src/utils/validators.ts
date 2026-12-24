@@ -47,6 +47,13 @@ export const validatePan: Validator = (value) =>
     ? true
     : 'Enter a valid 10-character PAN, e.g. ABCPE1234F.'
 
+const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/
+
+export const validateIfsc: Validator = (value) =>
+  blank(value) || IFSC_RE.test(value.trim().toUpperCase())
+    ? true
+    : 'Enter an 11-character IFSC, e.g. HDFC0001234.'
+
 export const validateEmail: Validator = (value) =>
   blank(value) || EMAIL_RE.test(value.trim()) ? true : 'Enter a valid email address.'
 

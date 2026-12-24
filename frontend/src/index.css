@@ -4413,3 +4413,8 @@ th.num .th-sort {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+.settings-hint {
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.8125rem;
+}

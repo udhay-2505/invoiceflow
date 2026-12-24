@@ -35,7 +35,7 @@ from reportlab.platypus import (
 from apps.invoices import gst
 from apps.invoices import line_items as line_math
 from apps.invoices.models import Invoice, ShippingDetails
-from apps.invoices.shipping import DEFAULT_TERMS
+from apps.invoices.shipping import display_number
 from services.pdf import (
     PAGE_WIDTH,
     PdfDocument,
@@ -53,15 +53,6 @@ from utils.words import amount_in_words
 BORDER = colors.HexColor("#94a3b8")
 GAP = 1.5 * mm  # between sections: a typical shipping invoice fits on one A4 page
 LIGHT = colors.HexColor("#f1f5f9")
-
-
-def display_number(invoice: Invoice, details: ShippingDetails) -> str:
-    """Prefix + number ("IMP/26-27/" + "045"), unless the number already has the prefix."""
-    number = invoice.invoice_number or "-"
-    prefix = details.invoice_number_prefix
-    if prefix and not number.startswith(prefix):
-        return f"{prefix}{number}"
-    return number
 
 
 def _styles():
@@ -387,8 +378,10 @@ def render_shipping_pdf(invoice: Invoice, details: ShippingDetails, lines: list[
             Spacer(1, GAP),
         ]
 
-    # 9 + 10: terms, then the signatory and jurisdiction.
-    terms = [_p(f"{n}. {term}", s["small"]) for n, term in enumerate(DEFAULT_TERMS, 1)]
+    # 9 + 10: terms (the workspace's, as typed; none when blank), then the signatory and
+    # jurisdiction.
+    lines = [line for line in (ws.terms_and_conditions or "").splitlines() if line.strip()]
+    terms = [_p("TERMS & CONDITIONS", s["label"]), *(_p(line, s["small"]) for line in lines)]
     company = ws.legal_name or ws.name
     signature = [
         _p(f"For {company}", s["bold_right"]),
@@ -396,7 +389,7 @@ def render_shipping_pdf(invoice: Invoice, details: ShippingDetails, lines: list[
         _p(details.signatory_name or "", s["bold_right"]),
         _p(details.signatory_designation or "Authorised Signatory", s["right"]),
     ]
-    rows = [[[_p("TERMS & CONDITIONS", s["label"]), *terms], signature]]
+    rows = [[terms if lines else "", signature]]
     commands = [
         ("BOX", (0, 0), (-1, -1), 0.6, BORDER),
         ("INNERGRID", (0, 0), (-1, -1), 0.3, BORDER),
