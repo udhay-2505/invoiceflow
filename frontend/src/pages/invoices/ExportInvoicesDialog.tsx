@@ -1,0 +1,164 @@
+import { Download, FileSpreadsheet } from 'lucide-react'
+import { useState } from 'react'
+import { exportInvoicesXlsx } from '../../api/exports'
+import { Button } from '../../components/ui/Button'
+import { Modal } from '../../components/ui/Modal'
+import type { InvoiceDirection } from '../../types/api'
+import {
+  EXPORT_STATUSES,
+  RANGE_PRESETS,
+  exportStatusFor,
+  presetRange,
+  type ExportRangePreset,
+  type ExportStatus,
+} from './exportRange'
+
+/**
+ * "Export invoices" modal: pick a date range and status, download an .xlsx.
+ * The list's direction tab carries over, and its status chip preselects the status.
+ */
+export function ExportInvoicesDialog({
+  today,
+  direction,
+  listStatus,
+  onClose,
+  onExportCsv,
+}: {
+  /** YYYY-MM-DD in the workspace timezone */
+  today: string
+  direction: '' | InvoiceDirection
+  listStatus: string
+  onClose: () => void
+  /** Download the list exactly as filtered, as CSV. */
+  onExportCsv: () => void
+}) {
+  const [preset, setPreset] = useState<ExportRangePreset>('this_month')
+  const [custom, setCustom] = useState(() => presetRange('this_month', today))
+  const [status, setStatus] = useState<ExportStatus>(() => exportStatusFor(listStatus))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const range = preset === 'custom' ? custom : presetRange(preset, today)
+  const missing = !range.from || !range.to
+  const inverted = !missing && range.from > range.to
+
+  const onDownload = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await exportInvoicesXlsx({
+        format: 'xlsx',
+        from: range.from,
+        to: range.to,
+        status,
+        direction: direction || undefined,
+      })
+      onClose()
+    } catch {
+      setError('Export failed — please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Export invoices" onClose={onClose} closeDisabled={busy}>
+      <div className="export-dialog">
+        <div className="filter-field">
+          <span className="ui-label" id="export-range-label">
+            Invoice date
+          </span>
+          <div className="segmented-flat" role="group" aria-labelledby="export-range-label">
+            {RANGE_PRESETS.map((option) => (
+              <button key={option.value} type="button" aria-pressed={preset === option.value} onClick={() => setPreset(option.value)}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {preset === 'custom' ? (
+            <div className="date-range" role="group" aria-label="Custom date range">
+              <input
+                type="date"
+                aria-label="From date"
+                value={custom.from}
+                max={custom.to || undefined}
+                aria-invalid={inverted}
+                onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
+              />
+              <span className="muted" aria-hidden="true">
+                –
+              </span>
+              <input
+                type="date"
+                aria-label="To date"
+                value={custom.to}
+                min={custom.from || undefined}
+                aria-invalid={inverted}
+                onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
+              />
+            </div>
+          ) : (
+            <small className="muted">
+              {range.from} to {range.to}
+            </small>
+          )}
+          {missing && <small className="field-error">Choose both dates.</small>}
+          {inverted && (
+            <small className="field-error" role="alert">
+              "To" must be on or after "From".
+            </small>
+          )}
+        </div>
+
+        <div className="filter-field">
+          <span className="ui-label" id="export-status-label">
+            Status
+          </span>
+          <div className="segmented-flat" role="group" aria-labelledby="export-status-label">
+            {EXPORT_STATUSES.map((option) => (
+              <button key={option.value} type="button" aria-pressed={status === option.value} onClick={() => setStatus(option.value)}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <small className="muted">
+            Unpaid includes partially paid invoices.
+            {direction && ` Only ${direction} invoices (from the list's direction filter).`}
+          </small>
+        </div>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="export-dialog-actions">
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => {
+              onExportCsv()
+              onClose()
+            }}
+            disabled={busy}
+          >
+            Export the current list as CSV instead
+          </button>
+          <Button
+            variant="primary"
+            icon={busy ? undefined : <Download size={14} aria-hidden="true" />}
+            loading={busy}
+            disabled={missing || inverted}
+            onClick={onDownload}
+          >
+            {busy ? 'Preparing…' : 'Download .xlsx'}
+          </Button>
+        </div>
+        <p className="export-dialog-note muted">
+          <FileSpreadsheet size={13} aria-hidden="true" /> Amounts in rupees. Archived and pending-review invoices are left out.
+        </p>
+      </div>
+    </Modal>
+  )
+}

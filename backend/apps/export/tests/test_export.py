@@ -358,3 +358,160 @@ class TestExportAudit:
 
         assert auth_client.get(INVOICES_CSV + "?party_id=nope").status_code == 422
         assert not AuditLog.objects.filter(entity_type="export").exists()
+
+
+INVOICES_XLSX = "/api/invoices/export/"
+
+
+def read_xlsx(response):
+    """(header, rows, sheet) from an .xlsx response."""
+    from openpyxl import load_workbook
+
+    assert response.status_code == 200, response.content[:300]
+    assert response["Content-Type"] == (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    sheet = load_workbook(io.BytesIO(response.content)).active
+    values = [list(row) for row in sheet.iter_rows(values_only=True)]
+    return values[0], values[1:], sheet
+
+
+class TestInvoiceXlsx:
+    def test_header_filename_and_layout(self, auth_client, book):
+        response = auth_client.get(INVOICES_XLSX + "?format=xlsx")
+        header, rows, sheet = read_xlsx(response)
+        assert header == [
+            "Invoice No",
+            "Invoice Date",
+            "Due Date",
+            "Client Name",
+            "Client GSTIN",
+            "Status",
+            "Subtotal (₹)",
+            "Total Tax (₹)",
+            "Total Amount (₹)",
+            "Amount Paid (₹)",
+            "Balance Due (₹)",
+        ]
+        assert response["Content-Disposition"] == 'attachment; filename="invoices_20261209.xlsx"'
+        assert response["Cache-Control"] == "private, no-store"
+        assert all(cell.font.bold for cell in sheet[1])
+        assert sheet.freeze_panes == "A2"
+        assert sheet.column_dimensions["D"].width >= len("ACME Industries")
+        # Confirmed, active invoices only, oldest first; pending and archived never appear.
+        assert [r[0] for r in rows] == ["BILL-01", "INV-001", "INV-002", "INV-003"]
+
+    def test_format_defaults_to_xlsx(self, auth_client, book):
+        _, rows, _ = read_xlsx(auth_client.get(INVOICES_XLSX))
+        assert len(rows) == 4
+
+    def test_row_values_in_rupees(self, auth_client, make_confirmed_invoice, acme):
+        from datetime import datetime
+
+        acme.gstin = "27AAPFU0939F1ZV"
+        acme.save()
+        invoice = make_confirmed_invoice(
+            party_obj=acme,
+            invoice_number="INV-9",
+            invoice_date="2026-11-01",
+            due_date=days(-3),
+            subtotal="1000.00",
+            tax_amount="180.50",
+            total="1180.50",
+        )
+        pay(auth_client, invoice["id"], "200.25")
+        _, rows, sheet = read_xlsx(auth_client.get(INVOICES_XLSX))
+        assert rows == [
+            [
+                "INV-9",
+                datetime(2026, 11, 1),
+                datetime(2026, 12, 6),
+                "ACME Industries",
+                "27AAPFU0939F1ZV",
+                "Overdue",
+                1000,
+                180.5,
+                1180.5,
+                200.25,
+                980.25,
+            ]
+        ]
+        assert sheet["G2"].number_format == "#,##0.00"
+        assert sheet["B2"].number_format == "DD-MM-YYYY"
+
+    @pytest.mark.parametrize(
+        ("status", "expected"),
+        [
+            ("all", ["BILL-01", "INV-001", "INV-002", "INV-003"]),
+            ("paid", ["INV-003"]),
+            ("unpaid", ["BILL-01", "INV-001", "INV-002"]),  # partially paid counts as unpaid
+            ("overdue", ["BILL-01", "INV-001"]),  # paid past due is not overdue
+        ],
+    )
+    def test_status_filter(self, auth_client, book, status, expected):
+        _, rows, _ = read_xlsx(auth_client.get(f"{INVOICES_XLSX}?status={status}"))
+        assert [r[0] for r in rows] == expected
+
+    def test_status_labels(self, auth_client, book):
+        _, rows, _ = read_xlsx(auth_client.get(INVOICES_XLSX))
+        assert {r[0]: r[5] for r in rows} == {
+            "BILL-01": "Overdue",
+            "INV-001": "Overdue",
+            "INV-002": "Unpaid",
+            "INV-003": "Paid",
+        }
+
+    def test_date_range_inclusive(self, auth_client, book):
+        _, rows, _ = read_xlsx(auth_client.get(INVOICES_XLSX + "?from=2026-01-01&to=2026-06-30"))
+        assert [r[0] for r in rows] == ["INV-001", "INV-002"]
+
+    def test_direction_filter(self, auth_client, book):
+        _, rows, _ = read_xlsx(auth_client.get(INVOICES_XLSX + "?direction=outgoing"))
+        assert [r[0] for r in rows] == ["BILL-01"]
+
+    def test_formula_text_stays_text(self, auth_client, make_confirmed_invoice, user):
+        evil = Party.objects.create(
+            workspace=user.profile.workspace, type="customer", display_name="=HYPERLINK(1)"
+        )
+        make_confirmed_invoice(invoice_number="=SUM(A1)", party_obj=evil, total="10.00")
+        _, rows, sheet = read_xlsx(auth_client.get(INVOICES_XLSX))
+        assert (rows[0][0], rows[0][3]) == ("=SUM(A1)", "=HYPERLINK(1)")
+        assert sheet["A2"].data_type == "s" and sheet["D2"].data_type == "s"
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "?format=csv",
+            "?status=draft",
+            "?from=2026-13-01",
+            "?from=2026-02-01&to=2026-01-01",
+            "?direction=sideways",
+        ],
+    )
+    def test_invalid_params_are_422_json(self, auth_client, query):
+        response = auth_client.get(INVOICES_XLSX + query)
+        assert response.status_code == 422
+        assert response["Content-Type"].startswith("application/json")
+
+    def test_empty_export_has_header_only(self, auth_client):
+        header, rows, _ = read_xlsx(auth_client.get(INVOICES_XLSX))
+        assert header[0] == "Invoice No" and rows == []
+
+    def test_unauthenticated(self, api_client):
+        assert api_client.get(INVOICES_XLSX + "?format=xlsx").status_code == 401
+
+    def test_cross_workspace(self, other_client, book):
+        _, rows, _ = read_xlsx(other_client.get(INVOICES_XLSX))
+        assert rows == []
+
+    def test_logged_in_audit(self, auth_client, book):
+        from apps.workspaces.models import AuditLog
+
+        read_xlsx(auth_client.get(INVOICES_XLSX + "?format=xlsx&status=paid"))
+        entry = AuditLog.objects.get(entity_type="export")
+        assert entry.action == "xlsx_export"
+        assert entry.changes == {
+            "dataset": "invoices",
+            "filters": {"format": "xlsx", "status": "paid"},
+            "row_count": 1,
+        }

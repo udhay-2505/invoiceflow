@@ -5,7 +5,8 @@ GET /api/export/payments/csv/   ?invoice_id=&direction=&party_id=&date_from=&dat
                                 (dates filter payment_date)
 
 Each export is written to the audit log (entity_type "export", action "csv_export") with
-the filters used and the row count; never the file's contents.
+the filters used and the row count; never the file's contents. The Excel export
+(GET /api/invoices/export/) is audited the same way with action "xlsx_export".
 """
 
 import uuid
@@ -26,12 +27,12 @@ from apps.workspaces.audit import log_action
 from apps.workspaces.mixins import WorkspaceScopeMixin
 
 
-def log_export(request: Request, dataset: str, row_count: int) -> None:
+def log_export(request: Request, dataset: str, row_count: int, action: str = "csv_export") -> None:
     """Audit an export. An export isn't a stored record, so each one gets its own id."""
     log_action(
         request,
         None,
-        "csv_export",
+        action,
         {
             "dataset": dataset,
             "filters": request.query_params.dict(),

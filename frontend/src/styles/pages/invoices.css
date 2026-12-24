@@ -494,3 +494,41 @@ tr:hover .row-menu-trigger,
 .review-document .table td {
   padding-inline: 8px;
 }
+
+/* Export invoices modal */
+.export-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.export-dialog .segmented-flat {
+  display: flex;
+}
+
+.export-dialog .date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.export-dialog .date-range input {
+  flex: 1;
+  min-width: 0;
+}
+
+.export-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.export-dialog-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-label);
+}

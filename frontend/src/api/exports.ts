@@ -37,6 +37,19 @@ export function exportInvoicesCsv(params: Omit<InvoiceListParams, 'page' | 'page
   return download('/export/invoices/csv/', params, 'invoices.csv')
 }
 
+export interface InvoiceXlsxParams {
+  format: 'xlsx'
+  from: string
+  to: string
+  status: 'all' | 'paid' | 'unpaid' | 'overdue'
+  direction?: 'incoming' | 'outgoing'
+}
+
+/** Excel workbook of confirmed, active invoices (amounts in rupees). */
+export function exportInvoicesXlsx(params: InvoiceXlsxParams) {
+  return download('/invoices/export/', params, 'invoices.xlsx')
+}
+
 export function exportPaymentsCsv(params: PaymentExportParams) {
   return download('/export/payments/csv/', params, 'payments.csv')
 }

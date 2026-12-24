@@ -18,6 +18,7 @@ import type { Invoice, InvoiceDirection } from '../../types/api'
 import { formatDate } from '../../utils/format'
 import '../../styles/pages/invoices.css'
 import { DirectionBadge, DisplayStatusBadge, PaymentProgress } from './components'
+import { ExportInvoicesDialog } from './ExportInvoicesDialog'
 import { formatAmount, timingHint, todayInTimezone } from './format'
 import { InvoiceActionDialogs, type InvoiceDialog } from './InvoiceActionDialogs'
 import { PartyFilter } from './PartyFilter'
@@ -128,6 +129,7 @@ export default function InvoiceListPage() {
   const dateTo = params.get('date_to') ?? ''
   const partyId = params.get('party_id') ?? ''
   const [exporting, setExporting] = useState(false)
+  const [showExport, setShowExport] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const dismissToast = useCallback(() => setToast(null), [])
   const page = Math.max(1, Number(params.get('page')) || 1)
@@ -280,11 +282,12 @@ export default function InvoiceListPage() {
           <>
             <Button
               icon={<Download size={14} aria-hidden="true" />}
-              onClick={onExport}
+              onClick={() => setShowExport(true)}
               loading={exporting}
-              title="Download the invoices matching the current filters"
+              aria-haspopup="dialog"
+              title="Download invoices as an Excel file"
             >
-              {exporting ? 'Exporting…' : 'Export CSV'}
+              {exporting ? 'Exporting…' : 'Export'}
             </Button>
             <Button icon={<Upload size={14} aria-hidden="true" />} onClick={() => setShowUpload((open) => !open)} aria-expanded={showUpload}>
               {showUpload ? 'Close upload' : 'Upload'}
@@ -295,6 +298,16 @@ export default function InvoiceListPage() {
           </>
         }
       />
+
+      {showExport && (
+        <ExportInvoicesDialog
+          today={today}
+          direction={direction}
+          listStatus={status.key}
+          onClose={() => setShowExport(false)}
+          onExportCsv={onExport}
+        />
+      )}
 
       <InvoiceSectionTabs />
       <RecurringReviewBanner />

@@ -8,9 +8,13 @@ from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.settings import api_settings
 
+from apps.export import xlsx
+from apps.export.views import log_export
 from apps.extraction import services as extraction_services
 from apps.invoices import line_items as line_item_service
 from apps.invoices import portal as invoice_portal
@@ -57,6 +61,22 @@ def invoice_snapshot(invoice: Invoice) -> dict:
         "tax_amount": paise_to_str(invoice.tax_amount_paise),
         "total": paise_to_str(invoice.total_paise),
     }
+
+
+class _NoFormatOverride:
+    """api_settings, except that ?format= doesn't pick a DRF renderer."""
+
+    URL_FORMAT_OVERRIDE = None
+
+    def __getattr__(self, name):
+        return getattr(api_settings, name)
+
+
+class FileFormatNegotiation(DefaultContentNegotiation):
+    """For the export: ?format=xlsx names the file type, so DRF must not treat it as a
+    renderer name (which would 404). Errors still render as JSON."""
+
+    settings = _NoFormatOverride()
 
 
 def archived_response() -> Response:
@@ -119,6 +139,9 @@ class InvoiceViewSet(
                                         removes its documents too (409 if it has payments)
     POST   /api/invoices/manual/        create a confirmed invoice from line items (Phase 9)
     GET    /api/invoices/next-number/?direction=   preview the next auto-generated number
+    GET    /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue
+                                        Excel download of confirmed, active invoices
+                                        (optional &direction=); see apps/export/xlsx.py
     GET    /api/invoices/{id}/pdf/      branded PDF ("TAX INVOICE" / "BILL"); confirmed only
     POST   /api/invoices/{id}/send/     email the invoice (PDF attached) to the party; 503
                                         email_not_configured on the console backend, where
@@ -305,6 +328,20 @@ class InvoiceViewSet(
             changes["overpayment_confirmed"] = True
         log_action(request, invoice, "updated", changes)
         return Response(self._detail(invoice.pk))
+
+    @action(detail=False, methods=["get"], content_negotiation_class=FileFormatNegotiation)
+    def export(self, request: Request) -> HttpResponse:
+        """Download invoices as .xlsx (amounts in rupees, two decimals)."""
+        workspace = self.get_workspace()
+        filters = xlsx.parse_export_params(request.query_params)
+        content, count = xlsx.build_workbook(xlsx.export_queryset(workspace, **filters))
+        log_export(request, "invoices", count, action="xlsx_export")
+        today = services.workspace_today(workspace)
+        response = HttpResponse(content, content_type=xlsx.XLSX_CONTENT_TYPE)
+        response["Content-Disposition"] = f'attachment; filename="invoices_{today:%Y%m%d}.xlsx"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @action(detail=True, methods=["get"])
     def pdf(self, request: Request, pk=None) -> HttpResponse:

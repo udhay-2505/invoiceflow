@@ -1,0 +1,174 @@
+"""Excel (.xlsx) invoice export, built with openpyxl.
+
+GET /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue
+
+Amounts are stored as integer paise and written as rupee numbers (paise / 100, two
+decimals, Indian-style thousands formatting left to Excel). Dates are real Excel dates.
+
+Spreadsheet safety: openpyxl stores any string starting with "=" as a formula, so every
+user-entered string is forced back to a plain text cell; characters XML can't hold are
+dropped instead of failing the whole export.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from io import BytesIO
+
+from django.db.models import QuerySet
+from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+from rest_framework.exceptions import ValidationError
+
+from apps.invoices import services
+from apps.invoices.filters import parse_date_range, parse_direction
+from apps.invoices.models import Invoice
+from apps.workspaces.models import Workspace
+
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+FORMATS = ("xlsx",)
+STATUSES = ("all", "paid", "unpaid", "overdue")
+
+COLUMNS = [
+    "Invoice No",
+    "Invoice Date",
+    "Due Date",
+    "Client Name",
+    "Client GSTIN",
+    "Status",
+    "Subtotal (₹)",
+    "Total Tax (₹)",
+    "Total Amount (₹)",
+    "Amount Paid (₹)",
+    "Balance Due (₹)",
+]
+DATE_COLUMNS = {1, 2}  # zero-based
+MONEY_COLUMNS = {6, 7, 8, 9, 10}
+DATE_FORMAT = "DD-MM-YYYY"
+MONEY_FORMAT = "#,##0.00"
+MIN_WIDTH, MAX_WIDTH = 10, 60
+
+BADGE_LABELS = {
+    "paid": "Paid",
+    "overdue": "Overdue",
+    "partially_paid": "Partially paid",
+    "unpaid": "Unpaid",
+}
+
+
+def parse_export_params(params) -> dict:
+    """Validate the query string; anything unknown is a 422 with a field message."""
+    fmt = (params.get("format") or "xlsx").strip().lower()
+    if fmt not in FORMATS:
+        raise ValidationError({"format": ["Must be xlsx."]})
+    status = (params.get("status") or "all").strip().lower()
+    if status not in STATUSES:
+        raise ValidationError({"status": [f"Must be one of {', '.join(STATUSES)}."]})
+    date_from, date_to = parse_date_range(params, "from", "to")
+    return {
+        "status": status,
+        "date_from": date_from,
+        "date_to": date_to,
+        "direction": parse_direction(params),
+    }
+
+
+def export_queryset(
+    workspace: Workspace, *, status: str, date_from, date_to, direction=None
+) -> QuerySet[Invoice]:
+    """Confirmed, non-archived invoices of `workspace` (same set as the invoice list)."""
+    qs = Invoice.objects.filter(
+        workspace=workspace,
+        review_status=Invoice.ReviewStatus.CONFIRMED,
+        is_archived=False,
+    )
+    qs = services.annotate_status(qs, workspace)
+    if direction:
+        qs = qs.filter(direction=direction)
+    # "unpaid" means not fully paid (partially paid included); overdue is a subset of it.
+    if status == "paid":
+        qs = qs.filter(payment_status="paid")
+    elif status == "unpaid":
+        qs = qs.exclude(payment_status="paid")
+    elif status == "overdue":
+        qs = qs.filter(timing_status="overdue")
+    # Invoices without a date never match a range.
+    if date_from:
+        qs = qs.filter(invoice_date__gte=date_from)
+    if date_to:
+        qs = qs.filter(invoice_date__lte=date_to)
+    return qs.select_related("party").order_by("invoice_date", "invoice_number", "created_at")
+
+
+def rupees(paise: int | None) -> Decimal | None:
+    return None if paise is None else (Decimal(paise) / 100).quantize(Decimal("0.01"))
+
+
+def clean_text(value) -> str:
+    return ILLEGAL_CHARACTERS_RE.sub("", "" if value is None else str(value))
+
+
+def invoice_row(inv: Invoice) -> list:
+    party = inv.party
+    return [
+        clean_text(inv.invoice_number),
+        inv.invoice_date,
+        inv.due_date,
+        clean_text(party.display_name if party else ""),
+        clean_text(party.gstin if party else ""),
+        BADGE_LABELS.get(inv.display_badge, inv.display_badge or ""),
+        rupees(inv.subtotal_paise),
+        rupees(inv.tax_amount_paise),
+        rupees(inv.total_paise),
+        rupees(inv.amount_paid_paise),
+        rupees(inv.outstanding_paise),
+    ]
+
+
+def display_width(value) -> int:
+    if value is None:
+        return 0
+    if isinstance(value, date):
+        return len(DATE_FORMAT)
+    if isinstance(value, Decimal):
+        return len(f"{value:,.2f}")
+    return max((len(line) for line in str(value).splitlines()), default=0)
+
+
+def build_workbook(qs: QuerySet[Invoice]) -> tuple[bytes, int]:
+    """The .xlsx bytes and the number of invoice rows written."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Invoices"
+    ws.append(COLUMNS)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    ws.freeze_panes = "A2"
+
+    widths = [len(header) for header in COLUMNS]
+    count = 0
+    for inv in qs.iterator(chunk_size=500):
+        row = invoice_row(inv)
+        ws.append(row)
+        count += 1
+        for index, cell in enumerate(ws[ws.max_row]):
+            if index in DATE_COLUMNS:
+                cell.number_format = DATE_FORMAT
+            elif index in MONEY_COLUMNS:
+                cell.number_format = MONEY_FORMAT
+            elif cell.data_type == "f":
+                # User text such as "=HYPERLINK(...)" stays text, never a formula.
+                cell.data_type = "s"
+            widths[index] = max(widths[index], display_width(row[index]))
+
+    for index, width in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(index)].width = min(
+            MAX_WIDTH, max(MIN_WIDTH, width + 2)
+        )
+
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue(), count
