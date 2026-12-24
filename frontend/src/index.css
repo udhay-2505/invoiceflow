@@ -2014,6 +2014,63 @@ th.num .th-sort {
   padding-top: 0.875rem;
 }
 
+.line-items-table .hsn-col {
+  width: 7.5rem;
+}
+
+.line-items-table .hsn-col input {
+  min-width: 6rem;
+  text-transform: uppercase;
+}
+
+/* Read-only line table: "CGST 9%  ₹90.00" / "SGST 9%  ₹90.00" as a compact grid. */
+.gst-levies {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  column-gap: 0.5rem;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+}
+
+.gst-levies span:nth-child(odd) {
+  color: var(--color-text-secondary, inherit);
+}
+
+/* IGST / CGST+SGST per line, under the GST rate. */
+.tax-type-toggle {
+  display: flex;
+  margin-top: 0.375rem;
+  padding: 2px;
+  border-radius: 0.375rem;
+  background: var(--color-bg-muted, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.tax-type-toggle button {
+  flex: 1;
+  padding: 0.2rem 0.4rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--color-text-secondary, inherit);
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tax-type-toggle button[aria-pressed='true'] {
+  background: var(--color-bg-surface, #fff);
+  color: var(--color-text-primary, inherit);
+  font-weight: 500;
+  box-shadow: 0 0 0 0.5px var(--color-border, rgba(0, 0, 0, 0.2));
+}
+
+.tax-type-toggle button:focus-visible {
+  outline: 2px solid var(--color-focus, #1a56db);
+  outline-offset: 1px;
+}
+
 .line-items-footer {
   display: flex;
   flex-wrap: wrap;

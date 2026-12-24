@@ -98,6 +98,8 @@ def replace_lines(recurring: RecurringInvoice, lines: list[dict]) -> None:
             unit_price_paise=line["unit_price_paise"],
             tax_rate_bps=line["tax_rate_bps"],
             discount_bps=line["discount_bps"],
+            hsn_sac_code=line.get("hsn_sac_code", ""),
+            tax_type=line.get("tax_type", "igst"),
         )
         for position, line in enumerate(lines)
     )
@@ -113,6 +115,8 @@ def stored_lines(recurring: RecurringInvoice) -> list[dict]:
             "unit_price_paise": line.unit_price_paise,
             "tax_rate_bps": line.tax_rate_bps,
             "discount_bps": line.discount_bps,
+            "hsn_sac_code": line.hsn_sac_code,
+            "tax_type": line.tax_type,
         }
         for line in recurring.line_items.select_related("item")
     ]
@@ -138,9 +142,14 @@ def line_payload(line: RecurringInvoiceLineItem) -> dict:
         "unit_price": paise_to_str(line.unit_price_paise),
         "tax_rate_bps": line.tax_rate_bps,
         "discount_bps": line.discount_bps,
+        "hsn_sac_code": line.hsn_sac_code,
+        "tax_type": line.tax_type,
         "subtotal": paise_to_str(amounts.subtotal_paise),
         "discount": paise_to_str(amounts.discount_paise),
         "tax_amount": paise_to_str(amounts.tax_amount_paise),
+        **line_math.gst_payload(
+            line_math.split_tax(amounts.tax_amount_paise, line.tax_rate_bps, line.tax_type)
+        ),
         "line_total": paise_to_str(amounts.line_total_paise),
     }
 

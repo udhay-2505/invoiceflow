@@ -24,6 +24,12 @@ export function LineItemsSection({ invoice, readOnly = false }: { invoice: Invoi
     details: InvoiceOverpayment
   } | null>(null)
   const money = (amount: string) => formatAmount(amount, invoice.currency)
+  const hasHsn = lines.some((line) => line.hsn_sac_code)
+  const usesSplit = lines.some((line) => line.tax_type === 'cgst_sgst')
+  const usesIgst = lines.some((line) => line.tax_type === 'igst')
+  const hasDiscount = lines.some((line) => line.discount_bps)
+  const columns = 5 + (hasHsn ? 1 : 0) + (hasDiscount ? 1 : 0)
+  const summary = invoice.gst_summary
 
   const startEditing = () => {
     setRows(rowsFromLines(lines))
@@ -69,7 +75,7 @@ export function LineItemsSection({ invoice, readOnly = false }: { invoice: Invoi
             {formError}
           </p>
         )}
-        <LineItemsEditor rows={rows} onChange={setRows} errors={errors} currency={invoice.currency} />
+        <LineItemsEditor rows={rows} onChange={setRows} errors={errors} currency={invoice.currency} gst />
         <div className="form-actions">
           <button type="button" className="btn-secondary" onClick={() => setRows(null)} disabled={replace.isPending}>
             Cancel
@@ -131,10 +137,15 @@ export function LineItemsSection({ invoice, readOnly = false }: { invoice: Invoi
           <thead>
             <tr>
               <th scope="col">Description</th>
+              {hasHsn && <th scope="col">HSN/SAC</th>}
               <th scope="col" className="num">Qty</th>
               <th scope="col" className="num">Unit price</th>
               <th scope="col" className="num">Tax</th>
-              <th scope="col" className="num">Discount</th>
+              {hasDiscount && (
+                <th scope="col" className="num">
+                  Discount
+                </th>
+              )}
               <th scope="col" className="num">Line total</th>
             </tr>
           </thead>
@@ -142,21 +153,36 @@ export function LineItemsSection({ invoice, readOnly = false }: { invoice: Invoi
             {lines.map((line) => (
               <tr key={line.id}>
                 <td>{line.description}</td>
+                {hasHsn && <td>{line.hsn_sac_code || <span className="muted">—</span>}</td>}
                 <td className="num">{line.quantity.replace(/\.?0+$/, '')}</td>
                 <td className="num">{money(line.unit_price)}</td>
                 <td className="num">
-                  {bpsToPercent(line.tax_rate_bps)}%
-                  <div className="muted small">{money(line.tax_amount)}</div>
-                </td>
-                <td className="num">
-                  {line.discount_bps ? (
-                    <>
-                      {bpsToPercent(line.discount_bps)}%<div className="muted small">−{money(line.discount)}</div>
-                    </>
+                  {line.tax_type === 'cgst_sgst' ? (
+                    <div className="gst-levies">
+                      <span>CGST {line.cgst_rate}%</span>
+                      <span>{money(line.cgst_amount ?? '0')}</span>
+                      <span>SGST {line.sgst_rate}%</span>
+                      <span>{money(line.sgst_amount ?? '0')}</span>
+                    </div>
                   ) : (
-                    <span className="muted">—</span>
+                    <>
+                      {line.tax_type ? 'IGST ' : ''}
+                      {bpsToPercent(line.tax_rate_bps)}%
+                      <div className="muted small">{money(line.tax_amount)}</div>
+                    </>
                   )}
                 </td>
+                {hasDiscount && (
+                  <td className="num">
+                    {line.discount_bps ? (
+                      <>
+                        {bpsToPercent(line.discount_bps)}%<div className="muted small">−{money(line.discount)}</div>
+                      </>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                )}
                 <td className="num">
                   <strong>{money(line.line_total)}</strong>
                 </td>
@@ -164,9 +190,33 @@ export function LineItemsSection({ invoice, readOnly = false }: { invoice: Invoi
             ))}
           </tbody>
           <tfoot>
+            {summary && usesSplit && (
+              <>
+                <tr>
+                  <th scope="row" colSpan={columns - 1} className="num muted">
+                    CGST
+                  </th>
+                  <td className="num">{money(summary.cgst)}</td>
+                </tr>
+                <tr>
+                  <th scope="row" colSpan={columns - 1} className="num muted">
+                    SGST
+                  </th>
+                  <td className="num">{money(summary.sgst)}</td>
+                </tr>
+              </>
+            )}
+            {summary && usesIgst && (
+              <tr>
+                <th scope="row" colSpan={columns - 1} className="num muted">
+                  IGST
+                </th>
+                <td className="num">{money(summary.igst)}</td>
+              </tr>
+            )}
             <tr>
-              <th scope="row" colSpan={5} className="num">
-                Total
+              <th scope="row" colSpan={columns - 1} className="num">
+                {summary ? 'Grand total' : 'Total'}
               </th>
               <td className="num">
                 <strong>{money(invoice.total ?? '0')}</strong>

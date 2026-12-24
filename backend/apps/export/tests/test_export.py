@@ -387,7 +387,11 @@ class TestInvoiceXlsx:
             "Client Name",
             "Client GSTIN",
             "Status",
+            "HSN/SAC",
             "Subtotal (₹)",
+            "CGST (₹)",
+            "SGST (₹)",
+            "IGST (₹)",
             "Total Tax (₹)",
             "Total Amount (₹)",
             "Amount Paid (₹)",
@@ -429,14 +433,18 @@ class TestInvoiceXlsx:
                 "ACME Industries",
                 "27AAPFU0939F1ZV",
                 "Overdue",
+                None,  # uploaded invoice: no lines, so no codes...
                 1000,
+                None,  # ...and no known CGST/SGST/IGST split
+                None,
+                None,
                 180.5,
                 1180.5,
                 200.25,
                 980.25,
             ]
         ]
-        assert sheet["G2"].number_format == "#,##0.00"
+        assert sheet["H2"].number_format == "#,##0.00"
         assert sheet["B2"].number_format == "DD-MM-YYYY"
 
     @pytest.mark.parametrize(

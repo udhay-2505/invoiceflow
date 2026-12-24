@@ -278,7 +278,7 @@ function RecurringForm({ recurring }: { recurring?: RecurringInvoice }) {
       </div>
 
       <h2 className="section-title">Line items</h2>
-      <LineItemsEditor rows={rows} onChange={setRows} errors={lineErrors} currency={currency} />
+      <LineItemsEditor rows={rows} onChange={setRows} errors={lineErrors} currency={currency} gst />
 
       <label className="field">
         <span>Description</span>

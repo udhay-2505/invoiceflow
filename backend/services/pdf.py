@@ -77,6 +77,15 @@ class PdfLine:
     tax_rate_bps: int
     discount_bps: int
     line_total_paise: int
+    # GST layout only (PdfDocument.gst_split): code and the derived split of the tax.
+    hsn_sac_code: str = ""
+    tax_type: str = "igst"
+    cgst_rate: str = "0"
+    sgst_rate: str = "0"
+    igst_rate: str = "0"
+    cgst_paise: int = 0
+    sgst_paise: int = 0
+    igst_paise: int = 0
 
 
 @dataclass
@@ -91,6 +100,8 @@ class PdfDocument:
     totals: list[tuple[str, int]] = field(default_factory=list)  # last row is bold
     after_totals: list[tuple[str, int]] = field(default_factory=list)  # e.g. paid / balance
     sections: list[tuple[str, str]] = field(default_factory=list)  # (heading, text)
+    # Line table with HSN/SAC and CGST/SGST/IGST columns instead of one "GST" column.
+    gst_split: bool = False
 
 
 def pdf_logo_bytes(storage_key: str) -> bytes:
@@ -246,6 +257,108 @@ def _footer_painter(text: str, styles):
     return paint
 
 
+def _line_rows(doc: PdfDocument, body) -> list:
+    """The classic line table: one GST % column."""
+    cur = doc.currency
+    rows = [["#", "Description", "Qty", "Unit price", "GST", "Disc.", "Amount"]]
+    for number, line in enumerate(doc.lines, 1):
+        rows.append(
+            [
+                str(number),
+                Paragraph(escape(line.description), body),
+                line.quantity,
+                money(line.unit_price_paise, cur),
+                percent(line.tax_rate_bps),
+                percent(line.discount_bps) if line.discount_bps else "-",
+                money(line.line_total_paise, cur),
+            ]
+        )
+    return rows
+
+
+def plain_money(paise: int) -> str:
+    """12,34,567.89 without the currency (the header names it), for narrow GST columns."""
+    return money(paise, "INR").removeprefix("INR ")
+
+
+def _gst_line_rows(doc: PdfDocument, body) -> tuple[list, list, float, int]:
+    """Line table for GST invoices. Columns appear only when some line needs them:
+    HSN/SAC (a line has a code), Disc. (a line has a discount), CGST/SGST (a line is
+    intra-state), IGST (a line is inter-state). A levy that doesn't apply to a line shows
+    "-". Headers wrap onto two lines; when both levies appear (rare: one invoice is usually
+    either intra- or inter-state) columns and font shrink so the description stays legible.
+    """
+    lines = doc.lines
+    cur = doc.currency
+    has_hsn = any(line.hsn_sac_code for line in lines)
+    has_discount = any(line.discount_bps for line in lines)
+    has_split = any(line.tax_type == "cgst_sgst" for line in lines)
+    has_igst = any(line.tax_type == "igst" for line in lines)
+    compact = has_split and has_igst
+    # Widths in mm: (normal, compact).
+    w = {
+        "#": (6, 5),
+        "hsn": (15, 13),
+        "qty": (9, 8),
+        "rate": (19, 17),
+        "disc": (10, 8),
+        "pct": (10, 8),
+        "amt": (18, 16),
+        "amount": (21, 19),
+    }
+
+    def width(key: str) -> float:
+        return w[key][1 if compact else 0] * mm
+
+    font_size = 7 if compact else 8.5
+    body = ParagraphStyle("gst_body", parent=body, fontSize=font_size, leading=font_size + 2)
+    fmt = plain_money if cur == "INR" else (lambda paise: money(paise, cur))
+    unit = "\n(INR)" if cur == "INR" else ""
+
+    def levy_cell(attr: str, kind: str):
+        def cell(line, n):
+            levy = attr.split("_")[0]
+            applies = line.tax_type == ("igst" if levy == "igst" else "cgst_sgst")
+            if not applies:
+                return "-"
+            value = getattr(line, attr)
+            return f"{value}%" if kind == "pct" else fmt(value)
+
+        return cell
+
+    # (header, width, cell(line, number)); the description takes the remaining width.
+    columns = [
+        ("#", width("#"), lambda line, n: str(n)),
+        ("Description", None, lambda line, n: Paragraph(escape(line.description), body)),
+    ]
+    if has_hsn:
+        columns.append(("HSN/SAC", width("hsn"), lambda line, n: line.hsn_sac_code or "-"))
+    columns.append(("Qty", width("qty"), lambda line, n: line.quantity))
+    columns.append((f"Rate{unit}", width("rate"), lambda line, n: fmt(line.unit_price_paise)))
+    if has_discount:
+        columns.append(
+            (
+                "Disc.",
+                width("disc"),
+                lambda line, n: percent(line.discount_bps) if line.discount_bps else "-",
+            )
+        )
+    for levy, enabled in (("cgst", has_split), ("sgst", has_split), ("igst", has_igst)):
+        if enabled:
+            upper = levy.upper()
+            columns.append((f"{upper}\n%", width("pct"), levy_cell(f"{levy}_rate", "pct")))
+            columns.append((f"{upper}\nAmt", width("amt"), levy_cell(f"{levy}_paise", "amt")))
+    columns.append((f"Amount{unit}", width("amount"), lambda line, n: fmt(line.line_total_paise)))
+
+    fixed = sum(col_width for _, col_width, _ in columns if col_width)
+    widths = [col_width or PAGE_WIDTH - fixed for _, col_width, _ in columns]
+    rows = [[header for header, _, _ in columns]]
+    for number, line in enumerate(lines, 1):
+        rows.append([cell(line, number) for _, _, cell in columns])
+    # Right-align from Qty on (the HSN/SAC code stays left-aligned with the description).
+    return rows, widths, font_size, 3 if has_hsn else 2
+
+
 def render(doc: PdfDocument) -> bytes:
     styles = getSampleStyleSheet()
     body = styles["BodyText"]
@@ -324,37 +437,39 @@ def render(doc: PdfDocument) -> bytes:
     )
     story += [details, Spacer(1, 6 * mm)]
 
-    rows = [["#", "Description", "Qty", "Unit price", "GST", "Disc.", "Amount"]]
-    for number, line in enumerate(doc.lines, 1):
-        rows.append(
-            [
-                str(number),
-                Paragraph(escape(line.description), body),
-                line.quantity,
-                money(line.unit_price_paise, cur),
-                percent(line.tax_rate_bps),
-                percent(line.discount_bps) if line.discount_bps else "-",
-                money(line.line_total_paise, cur),
-            ]
-        )
+    if doc.gst_split:
+        rows, widths, font_size, numeric_from = _gst_line_rows(doc, body)
+    else:
+        rows, widths, font_size, numeric_from = _line_rows(doc, body), None, 9, 2
     table = Table(
         rows,
-        colWidths=[8 * mm, PAGE_WIDTH - 112 * mm, 14 * mm, 28 * mm, 14 * mm, 14 * mm, 34 * mm],
+        colWidths=widths
+        or [8 * mm, PAGE_WIDTH - 112 * mm, 14 * mm, 28 * mm, 14 * mm, 14 * mm, 34 * mm],
         repeatRows=1,
     )
     table.setStyle(
         TableStyle(
             [
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("FONTSIZE", (0, 0), (-1, -1), font_size),
                 ("BACKGROUND", (0, 0), (-1, 0), accent),
                 ("TEXTCOLOR", (0, 0), (-1, 0), on_accent),
                 ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#cbd5e1")),
-                ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
+                ("ALIGN", (numeric_from, 0), (-1, -1), "RIGHT"),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ]
         )
     )
+    if doc.gst_split:  # more columns: tighter cell padding
+        table.setStyle(
+            TableStyle(
+                [
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                    ("VALIGN", (0, 0), (-1, 0), "BOTTOM"),
+                ]
+            )
+        )
     story += [table, Spacer(1, 5 * mm)]
 
     total_rows = [[label, money(value, cur)] for label, value in doc.totals]

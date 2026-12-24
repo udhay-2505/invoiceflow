@@ -142,6 +142,9 @@ export interface LineItemInput {
   unit_price: string
   tax_rate_bps: number
   discount_bps: number
+  /** Ignored for estimates. */
+  hsn_sac_code?: string
+  tax_type?: 'igst' | 'cgst_sgst'
 }
 
 export interface ManualInvoiceInput {

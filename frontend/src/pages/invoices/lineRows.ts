@@ -7,11 +7,13 @@ import type { InvoiceLineItem } from '../../types/api'
 import {
   bpsToPercent,
   computeLine,
+  normaliseHsn,
   parsePaise,
   parseQuantity,
   percentToBps,
   sumLines,
   ZERO_AMOUNTS,
+  type GstTaxType,
   type LineAmounts,
 } from '../../utils/lineItems'
 import { newUuid } from '../../utils/uuid'
@@ -25,10 +27,13 @@ export interface LineRow {
   unit_price: string
   tax_bps: number
   discount_percent: string
+  /** HSN (goods) / SAC (services); optional. Invoices and recurring schedules only. */
+  hsn_sac_code: string
+  tax_type: GstTaxType
 }
 
 /** A blank line; `taxBps` should be the workspace's default tax rate (settings). */
-export function emptyRow(taxBps = 1800): LineRow {
+export function emptyRow(taxBps = 1800, taxType: GstTaxType = 'igst'): LineRow {
   return {
     key: newUuid(),
     item_id: null,
@@ -37,6 +42,8 @@ export function emptyRow(taxBps = 1800): LineRow {
     unit_price: '',
     tax_bps: taxBps,
     discount_percent: '0',
+    hsn_sac_code: '',
+    tax_type: taxType,
   }
 }
 
@@ -49,6 +56,8 @@ export function rowsFromLines(lines: InvoiceLineItem[]): LineRow[] {
     unit_price: line.unit_price,
     tax_bps: line.tax_rate_bps,
     discount_percent: bpsToPercent(line.discount_bps),
+    hsn_sac_code: line.hsn_sac_code ?? '',
+    tax_type: line.tax_type ?? 'igst',
   }))
 }
 
@@ -60,6 +69,9 @@ function rowErrors(row: LineRow): Record<string, string> {
   if (parseQuantity(row.quantity) === null) errors.quantity = 'Enter a quantity above 0 (max 3 decimals).'
   if (parsePaise(row.unit_price) === null) errors.unit_price = 'Enter a price, e.g. 1500.00.'
   if (percentToBps(row.discount_percent) === null) errors.discount_bps = '0–100, max 2 decimals.'
+  const hsn = normaliseHsn(row.hsn_sac_code)
+  if (hsn.length > 20) errors.hsn_sac_code = 'Max 20 characters.'
+  else if (!/^[A-Z0-9]*$/.test(hsn)) errors.hsn_sac_code = 'Letters and digits only, e.g. 998314.'
   return errors
 }
 
@@ -91,6 +103,8 @@ export function validateRows(
       unit_price: row.unit_price.replace(/,/g, '').trim(),
       tax_rate_bps: row.tax_bps,
       discount_bps: percentToBps(row.discount_percent) ?? 0,
+      hsn_sac_code: normaliseHsn(row.hsn_sac_code),
+      tax_type: row.tax_type,
     })),
     errors: null,
   }

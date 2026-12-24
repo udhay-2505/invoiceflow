@@ -5,6 +5,10 @@ GET /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue&p
 Amounts are stored as integer paise and written as rupee numbers (paise / 100, two
 decimals, Indian-style thousands formatting left to Excel). Dates are real Excel dates.
 
+HSN/SAC lists the invoice's distinct line codes in line order. CGST/SGST/IGST are summed
+from the split derived per line (apps/invoices/line_items.py); for an uploaded invoice
+(no lines) the split is unknown, so those cells stay empty and Total Tax holds the tax.
+
 Spreadsheet safety: openpyxl stores any string starting with "=" as a formula, so every
 user-entered string is forced back to a plain text cell; characters XML can't hold are
 dropped instead of failing the whole export.
@@ -24,6 +28,7 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from rest_framework.exceptions import ValidationError
 
+from apps.invoices import line_items as line_math
 from apps.invoices import services
 from apps.invoices.filters import parse_date_range, parse_direction, parse_uuid_param
 from apps.invoices.models import Invoice
@@ -41,14 +46,18 @@ COLUMNS = [
     "Client Name",
     "Client GSTIN",
     "Status",
+    "HSN/SAC",
     "Subtotal (₹)",
+    "CGST (₹)",
+    "SGST (₹)",
+    "IGST (₹)",
     "Total Tax (₹)",
     "Total Amount (₹)",
     "Amount Paid (₹)",
     "Balance Due (₹)",
 ]
 DATE_COLUMNS = {1, 2}  # zero-based
-MONEY_COLUMNS = {6, 7, 8, 9, 10}
+MONEY_COLUMNS = {7, 8, 9, 10, 11, 12, 13, 14}
 DATE_FORMAT = "DD-MM-YYYY"
 MONEY_FORMAT = "#,##0.00"
 MIN_WIDTH, MAX_WIDTH = 10, 60
@@ -114,7 +123,11 @@ def export_queryset(
         qs = qs.filter(invoice_date__gte=date_from)
     if date_to:
         qs = qs.filter(invoice_date__lte=date_to)
-    return qs.select_related("party").order_by("invoice_date", "invoice_number", "created_at")
+    return (
+        qs.select_related("party")
+        .prefetch_related("line_items")
+        .order_by("invoice_date", "invoice_number", "created_at")
+    )
 
 
 def export_filename(today: date, party: Party | None = None) -> str:
@@ -137,6 +150,9 @@ def clean_text(value) -> str:
 
 def invoice_row(inv: Invoice) -> list:
     party = inv.party
+    lines = list(inv.line_items.all())  # prefetched
+    codes = list(dict.fromkeys(line.hsn_sac_code for line in lines if line.hsn_sac_code))
+    gst = line_math.invoice_gst_totals(lines) if lines else None
     return [
         clean_text(inv.invoice_number),
         inv.invoice_date,
@@ -144,7 +160,11 @@ def invoice_row(inv: Invoice) -> list:
         clean_text(party.display_name if party else ""),
         clean_text(party.gstin if party else ""),
         BADGE_LABELS.get(inv.display_badge, inv.display_badge or ""),
+        clean_text(", ".join(codes)),
         rupees(inv.subtotal_paise),
+        rupees(gst.cgst_paise) if gst else None,
+        rupees(gst.sgst_paise) if gst else None,
+        rupees(gst.igst_paise) if gst else None,
         rupees(inv.tax_amount_paise),
         rupees(inv.total_paise),
         rupees(inv.amount_paid_paise),

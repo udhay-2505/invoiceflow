@@ -45,7 +45,15 @@ def line_summary(recurring: RecurringInvoice) -> list[dict]:
     return [
         {
             key: line[key]
-            for key in ("description", "quantity", "unit_price", "tax_rate_bps", "discount_bps")
+            for key in (
+                "description",
+                "quantity",
+                "unit_price",
+                "tax_rate_bps",
+                "discount_bps",
+                "hsn_sac_code",
+                "tax_type",
+            )
         }
         for line in (service.line_payload(line) for line in recurring.line_items.all())
     ]

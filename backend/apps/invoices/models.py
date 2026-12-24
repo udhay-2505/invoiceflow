@@ -117,6 +117,17 @@ class Invoice(models.Model):
         return self.review_status == self.ReviewStatus.CONFIRMED
 
 
+class GstTaxType(models.TextChoices):
+    """How a line's GST is levied. The rate (tax_rate_bps) is always the total GST rate;
+    the CGST/SGST/IGST split is derived (apps/invoices/line_items.py), never stored."""
+
+    IGST = "igst", "IGST"  # inter-state: one IGST levy at the full rate
+    CGST_SGST = "cgst_sgst", "CGST + SGST"  # intra-state: half the rate each
+
+
+GST_FIELDS_HELP = "HSN for goods, SAC for services."
+
+
 class InvoiceLineItem(models.Model):
     """One line of a manually created invoice. Amounts are computed server-side
     (apps/invoices/line_items.py); the invoice's totals are the sum of its lines."""
@@ -140,6 +151,8 @@ class InvoiceLineItem(models.Model):
     unit_price_paise = models.BigIntegerField()  # integer paise, never float
     tax_rate_bps = models.IntegerField(default=0)  # basis points: 1800 = 18%
     discount_bps = models.IntegerField(default=0)  # basis points: 1000 = 10%
+    hsn_sac_code = models.CharField(max_length=20, blank=True, help_text=GST_FIELDS_HELP)
+    tax_type = models.CharField(max_length=10, choices=GstTaxType.choices, default=GstTaxType.IGST)
     # Computed server-side from the fields above; never taken from the client.
     subtotal_paise = models.BigIntegerField(default=0)  # unit price x quantity
     discount_paise = models.BigIntegerField(default=0)
@@ -165,6 +178,10 @@ class InvoiceLineItem(models.Model):
             models.CheckConstraint(
                 condition=Q(discount_bps__gte=0) & Q(discount_bps__lte=10000),
                 name="invoice_line_items_discount_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(tax_type__in=["igst", "cgst_sgst"]),
+                name="invoice_line_items_tax_type_valid",
             ),
         ]
 
@@ -261,6 +278,8 @@ class RecurringInvoiceLineItem(models.Model):
     unit_price_paise = models.BigIntegerField()  # integer paise, never float
     tax_rate_bps = models.IntegerField(default=0)  # basis points: 1800 = 18%
     discount_bps = models.IntegerField(default=0)  # basis points: 1000 = 10%
+    hsn_sac_code = models.CharField(max_length=20, blank=True, help_text=GST_FIELDS_HELP)
+    tax_type = models.CharField(max_length=10, choices=GstTaxType.choices, default=GstTaxType.IGST)
 
     class Meta:
         db_table = "recurring_invoice_line_items"
@@ -281,6 +300,10 @@ class RecurringInvoiceLineItem(models.Model):
             models.CheckConstraint(
                 condition=Q(discount_bps__gte=0) & Q(discount_bps__lte=10000),
                 name="recurring_line_items_discount_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(tax_type__in=["igst", "cgst_sgst"]),
+                name="recurring_line_items_tax_type_valid",
             ),
         ]
 

@@ -14,13 +14,14 @@ from rest_framework import serializers
 
 from apps.documents.models import Document
 from apps.invoices import line_items, services
-from apps.invoices.models import Invoice, RecurringInvoice
+from apps.invoices.models import GstTaxType, Invoice, RecurringInvoice
 from apps.items.models import Item
 from apps.parties.models import Party
 from invoiceflow.utils.exceptions import WorkspaceScopeError
 from invoiceflow.utils.fields import AmountField, paise_to_str
 
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+HSN_SAC_RE = re.compile(r"^[A-Z0-9]*$")
 # (API field name, model field name)
 AMOUNT_FIELDS = [
     ("subtotal", "subtotal_paise"),
@@ -87,6 +88,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
             data["line_items"] = [
                 line_items.line_item_payload(line) for line in invoice.line_items.all()
             ]
+            # Derived from the lines; all zero for an uploaded invoice (no lines).
+            data["gst_summary"] = line_items.gst_totals_payload(
+                line_items.invoice_gst_totals(invoice.line_items.all())
+            )
         return data
 
     def _status(self, invoice: Invoice) -> dict:
@@ -249,6 +254,21 @@ class LineItemInputSerializer(serializers.Serializer):
         required=False, allow_null=True, min_value=0, max_value=10000
     )
     discount_bps = serializers.IntegerField(required=False, min_value=0, max_value=10000)
+    # HSN (goods) / SAC (services) code, optional. Spaces are dropped, letters uppercased.
+    hsn_sac_code = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, trim_whitespace=True, default=""
+    )
+    tax_type = serializers.ChoiceField(
+        choices=GstTaxType.choices, required=False, default=GstTaxType.IGST
+    )
+
+    def validate_hsn_sac_code(self, value: str) -> str:
+        code = "".join(value.split()).upper()
+        if len(code) > 20:
+            raise serializers.ValidationError("Keep the HSN/SAC code to 20 characters.")
+        if not HSN_SAC_RE.match(code):
+            raise serializers.ValidationError("Use letters and digits only, e.g. 998314.")
+        return code
 
     def validate_item_id(self, value):
         if value is None:
@@ -283,6 +303,8 @@ class LineItemInputSerializer(serializers.Serializer):
             "unit_price_paise": unit_price,
             "tax_rate_bps": tax_rate,
             "discount_bps": attrs.get("discount_bps", 0),
+            "hsn_sac_code": attrs.get("hsn_sac_code", ""),
+            "tax_type": attrs.get("tax_type", GstTaxType.IGST),
         }
 
 

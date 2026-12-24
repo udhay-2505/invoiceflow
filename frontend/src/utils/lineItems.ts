@@ -67,6 +67,43 @@ export function computeLine(
   return { subtotal, discount, tax, total: afterDiscount + tax }
 }
 
+/** How a line's GST is levied: IGST (inter-state) or CGST + SGST (intra-state). */
+export type GstTaxType = 'igst' | 'cgst_sgst'
+
+export const GST_TAX_TYPES: { value: GstTaxType; label: string }[] = [
+  { value: 'igst', label: 'IGST' },
+  { value: 'cgst_sgst', label: 'CGST+SGST' },
+]
+
+export interface GstSplit {
+  cgst: bigint
+  sgst: bigint
+  igst: bigint
+}
+
+export const ZERO_SPLIT: GstSplit = { cgst: 0n, sgst: 0n, igst: 0n }
+
+/** Same rule as the server: CGST = tax / 2 rounded half up, SGST = the rest. */
+export function splitTax(tax: bigint, type: GstTaxType): GstSplit {
+  if (type === 'cgst_sgst') {
+    const cgst = divRound(tax, 2n)
+    return { cgst, sgst: tax - cgst, igst: 0n }
+  }
+  return { cgst: 0n, sgst: 0n, igst: tax }
+}
+
+export function sumSplits(splits: GstSplit[]): GstSplit {
+  return splits.reduce(
+    (acc, s) => ({ cgst: acc.cgst + s.cgst, sgst: acc.sgst + s.sgst, igst: acc.igst + s.igst }),
+    ZERO_SPLIT,
+  )
+}
+
+/** HSN/SAC as the server stores it: spaces dropped, uppercased. */
+export function normaliseHsn(value: string): string {
+  return value.replace(/\s+/g, '').toUpperCase()
+}
+
 export function sumLines(lines: LineAmounts[]): LineAmounts {
   return lines.reduce(
     (acc, l) => ({

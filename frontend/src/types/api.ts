@@ -228,6 +228,8 @@ export interface Invoice {
   overpaid: string | null
   /** Detail only: lines of a manually created invoice (empty for uploaded ones). */
   line_items?: InvoiceLineItem[]
+  /** Detail only: CGST/SGST/IGST totals derived from the lines (zero without lines). */
+  gst_summary?: { cgst: string; sgst: string; igst: string }
   /** Detail only. */
   days_until_due?: number | null
   days_overdue?: number | null
@@ -433,6 +435,16 @@ export interface InvoiceLineItem {
   discount: string
   tax_amount: string
   line_total: string
+  /** Invoice and recurring lines only (estimates have no GST split). */
+  hsn_sac_code?: string
+  tax_type?: 'igst' | 'cgst_sgst'
+  /** Derived on the server: rates as percent strings ("9"), amounts as decimals. */
+  cgst_rate?: string
+  sgst_rate?: string
+  igst_rate?: string
+  cgst_amount?: string
+  sgst_amount?: string
+  igst_amount?: string
 }
 
 /** Derived on the server from what happened (never stored). */

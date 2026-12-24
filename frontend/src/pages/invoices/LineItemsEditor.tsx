@@ -5,9 +5,13 @@ import type { Item } from '../../types/api'
 import {
   bpsToPercent,
   GST_RATES_BPS,
+  GST_TAX_TYPES,
   paiseToDecimal,
+  splitTax,
   sumLines,
+  sumSplits,
   ZERO_AMOUNTS,
+  ZERO_SPLIT,
 } from '../../utils/lineItems'
 import { formatAmount } from './format'
 import { emptyRow, rowAmounts, type LineRow } from './lineRows'
@@ -16,17 +20,22 @@ import { emptyRow, rowAmounts, type LineRow } from './lineRows'
  * Editable table of invoice lines with live totals. A PREVIEW only: the server recomputes
  * every amount when the invoice is saved. Typing a catalog item's name in Description
  * offers it as a suggestion; picking one fills its price and GST rate.
+ *
+ * gst: invoices and recurring schedules also get an HSN/SAC code and an IGST / CGST+SGST
+ * toggle per line, and the summary splits the tax by levy (estimates don't).
  */
 export function LineItemsEditor({
   rows,
   onChange,
   errors,
   currency,
+  gst = false,
 }: {
   rows: LineRow[]
   onChange: (rows: LineRow[]) => void
   errors: Record<string, string>
   currency: string
+  gst?: boolean
 }) {
   const listId = useId()
   const { data: catalog } = useItems({ page_size: 100 })
@@ -40,6 +49,9 @@ export function LineItemsEditor({
   }, [taxRates])
   const amounts = rows.map(rowAmounts)
   const totals = sumLines(amounts.map((a) => a ?? ZERO_AMOUNTS))
+  const split = sumSplits(rows.map((row, i) => (amounts[i] ? splitTax(amounts[i].tax, row.tax_type) : ZERO_SPLIT)))
+  const usesSplit = rows.some((row) => row.tax_type === 'cgst_sgst')
+  const usesIgst = rows.some((row) => row.tax_type === 'igst')
   const money = (paise: bigint) => formatAmount(paiseToDecimal(paise), currency)
 
   const update = (index: number, patch: Partial<LineRow>) =>
@@ -82,9 +94,14 @@ export function LineItemsEditor({
           <thead>
             <tr>
               <th scope="col">Item / description</th>
+              {gst && (
+                <th scope="col" className="hsn-col">
+                  HSN/SAC
+                </th>
+              )}
               <th scope="col" className="num">Qty</th>
               <th scope="col" className="num">Unit price</th>
-              <th scope="col" className="num">GST %</th>
+              <th scope="col" className="num">{gst ? 'GST' : 'GST %'}</th>
               <th scope="col" className="num">Discount %</th>
               <th scope="col" className="num">Line total</th>
               <th scope="col">
@@ -115,6 +132,21 @@ export function LineItemsEditor({
                       <small className="field-error">{error(index, 'description')}</small>
                     )}
                   </td>
+                  {gst && (
+                    <td className="hsn-col">
+                      <input
+                        value={row.hsn_sac_code}
+                        placeholder="Optional"
+                        aria-label={`Line ${lineNo} HSN/SAC code`}
+                        aria-invalid={!!error(index, 'hsn_sac_code')}
+                        maxLength={24}
+                        onChange={(e) => update(index, { hsn_sac_code: e.target.value })}
+                      />
+                      {error(index, 'hsn_sac_code') && (
+                        <small className="field-error">{error(index, 'hsn_sac_code')}</small>
+                      )}
+                    </td>
+                  )}
                   <td className="num">
                     <input
                       inputMode="decimal"
@@ -152,9 +184,25 @@ export function LineItemsEditor({
                         </option>
                       ))}
                     </select>
+                    {gst && (
+                      <div className="tax-type-toggle" role="group" aria-label={`Line ${lineNo} tax type`}>
+                        {GST_TAX_TYPES.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={row.tax_type === option.value}
+                            title={option.value === 'igst' ? 'Inter-state supply' : 'Intra-state supply (split equally)'}
+                            onClick={() => update(index, { tax_type: option.value })}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {error(index, 'tax_rate_bps') && (
                       <small className="field-error">{error(index, 'tax_rate_bps')}</small>
                     )}
+                    {error(index, 'tax_type') && <small className="field-error">{error(index, 'tax_type')}</small>}
                   </td>
                   <td className="num">
                     <input
@@ -189,7 +237,7 @@ export function LineItemsEditor({
       </div>
 
       <div className="line-items-footer">
-        <button type="button" className="btn-secondary" onClick={() => onChange([...rows, emptyRow(defaultTax)])}>
+        <button type="button" className="btn-secondary" onClick={() => onChange([...rows, emptyRow(defaultTax, rows.at(-1)?.tax_type)])}>
           + Add line
         </button>
         <dl className="line-items-summary" aria-live="polite">
@@ -203,10 +251,33 @@ export function LineItemsEditor({
               <dd>−{money(totals.discount)}</dd>
             </div>
           )}
-          <div>
-            <dt>Total tax</dt>
-            <dd>{money(totals.tax)}</dd>
-          </div>
+          {gst ? (
+            <>
+              {usesSplit && (
+                <>
+                  <div>
+                    <dt>CGST</dt>
+                    <dd>{money(split.cgst)}</dd>
+                  </div>
+                  <div>
+                    <dt>SGST</dt>
+                    <dd>{money(split.sgst)}</dd>
+                  </div>
+                </>
+              )}
+              {usesIgst && (
+                <div>
+                  <dt>IGST</dt>
+                  <dd>{money(split.igst)}</dd>
+                </div>
+              )}
+            </>
+          ) : (
+            <div>
+              <dt>Total tax</dt>
+              <dd>{money(totals.tax)}</dd>
+            </div>
+          )}
           <div className="grand-total">
             <dt>Grand total</dt>
             <dd>{money(totals.total)}</dd>
