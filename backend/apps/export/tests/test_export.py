@@ -515,3 +515,56 @@ class TestInvoiceXlsx:
             "filters": {"format": "xlsx", "status": "paid"},
             "row_count": 1,
         }
+
+
+class TestInvoiceXlsxClientFilter:
+    def test_party_filter_and_filename(self, auth_client, book, acme):
+        response = auth_client.get(f"{INVOICES_XLSX}?party_id={acme.id}")
+        _, rows, _ = read_xlsx(response)
+        assert [r[0] for r in rows] == ["INV-002", "INV-003"]
+        assert {r[3] for r in rows} == {"ACME Industries"}
+        assert response["Content-Disposition"] == (
+            'attachment; filename="invoices_ACME_Industries_20261209.xlsx"'
+        )
+
+    def test_combines_with_other_filters(self, auth_client, book, acme):
+        _, rows, _ = read_xlsx(auth_client.get(f"{INVOICES_XLSX}?party_id={acme.id}&status=paid"))
+        assert [r[0] for r in rows] == ["INV-003"]
+
+    def test_archived_party_still_exports(self, auth_client, book, acme):
+        acme.is_archived = True
+        acme.save()
+        _, rows, _ = read_xlsx(auth_client.get(f"{INVOICES_XLSX}?party_id={acme.id}"))
+        assert len(rows) == 2
+
+    def test_no_party_keeps_plain_filename(self, auth_client, book):
+        response = auth_client.get(f"{INVOICES_XLSX}?party_id=")
+        assert response["Content-Disposition"] == 'attachment; filename="invoices_20261209.xlsx"'
+
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("Sharma & Sons, Pvt. Ltd.", "Sharma_Sons_Pvt._Ltd"),
+            ('Evil"/..\\name', "Evil_.._name"),
+            ("राम ट्रेडर्स", "client"),
+        ],
+    )
+    def test_filename_is_sanitised(self, name, expected):
+        from apps.export.xlsx import export_filename
+
+        party = Party(display_name=name)
+        assert export_filename(TODAY, party) == f"invoices_{expected}_20261209.xlsx"
+
+    def test_other_workspace_party_is_422(self, auth_client, other_user, book):
+        from apps.workspaces.models import AuditLog
+
+        foreign = Party.objects.create(
+            workspace=other_user.profile.workspace, type="customer", display_name="Theirs"
+        )
+        response = auth_client.get(f"{INVOICES_XLSX}?party_id={foreign.id}")
+        assert response.status_code == 422
+        assert "Unknown client." in str(response.json())
+        assert not AuditLog.objects.filter(entity_type="export").exists()
+
+    def test_invalid_uuid_is_422(self, auth_client):
+        assert auth_client.get(f"{INVOICES_XLSX}?party_id=nope").status_code == 422

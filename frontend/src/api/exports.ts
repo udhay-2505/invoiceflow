@@ -43,6 +43,7 @@ export interface InvoiceXlsxParams {
   to: string
   status: 'all' | 'paid' | 'unpaid' | 'overdue'
   direction?: 'incoming' | 'outgoing'
+  party_id?: string
 }
 
 /** Excel workbook of confirmed, active invoices (amounts in rupees). */

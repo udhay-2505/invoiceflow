@@ -141,7 +141,8 @@ class InvoiceViewSet(
     GET    /api/invoices/next-number/?direction=   preview the next auto-generated number
     GET    /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue
                                         Excel download of confirmed, active invoices
-                                        (optional &direction=); see apps/export/xlsx.py
+                                        (optional &direction=&party_id=); see
+                                        apps/export/xlsx.py
     GET    /api/invoices/{id}/pdf/      branded PDF ("TAX INVOICE" / "BILL"); confirmed only
     POST   /api/invoices/{id}/send/     email the invoice (PDF attached) to the party; 503
                                         email_not_configured on the console backend, where
@@ -333,12 +334,12 @@ class InvoiceViewSet(
     def export(self, request: Request) -> HttpResponse:
         """Download invoices as .xlsx (amounts in rupees, two decimals)."""
         workspace = self.get_workspace()
-        filters = xlsx.parse_export_params(request.query_params)
+        filters = xlsx.parse_export_params(request.query_params, workspace)
         content, count = xlsx.build_workbook(xlsx.export_queryset(workspace, **filters))
         log_export(request, "invoices", count, action="xlsx_export")
-        today = services.workspace_today(workspace)
+        filename = xlsx.export_filename(services.workspace_today(workspace), filters["party"])
         response = HttpResponse(content, content_type=xlsx.XLSX_CONTENT_TYPE)
-        response["Content-Disposition"] = f'attachment; filename="invoices_{today:%Y%m%d}.xlsx"'
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response

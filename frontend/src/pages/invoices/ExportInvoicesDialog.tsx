@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { exportInvoicesXlsx } from '../../api/exports'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
+import { Select } from '../../components/ui/Select'
+import { useParties } from '../../hooks/useParties'
 import type { InvoiceDirection } from '../../types/api'
 import {
   EXPORT_STATUSES,
@@ -35,6 +37,11 @@ export function ExportInvoicesDialog({
   const [preset, setPreset] = useState<ExportRangePreset>('this_month')
   const [custom, setCustom] = useState(() => presetRange('this_month', today))
   const [status, setStatus] = useState<ExportStatus>(() => exportStatusFor(listStatus))
+  const [partyId, setPartyId] = useState('') // '' = all clients
+  // Active parties, A–Z (the API's page cap is 100).
+  const parties = useParties({ page_size: 100 })
+  const partyOptions = parties.data?.data ?? []
+  const moreParties = (parties.data?.meta.total ?? 0) > partyOptions.length
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,6 +59,7 @@ export function ExportInvoicesDialog({
         to: range.to,
         status,
         direction: direction || undefined,
+        party_id: partyId || undefined,
       })
       onClose()
     } catch {
@@ -109,6 +117,27 @@ export function ExportInvoicesDialog({
             </small>
           )}
         </div>
+
+        <Select
+          label="Client"
+          value={partyId}
+          onChange={(e) => setPartyId(e.target.value)}
+          disabled={parties.isPending}
+          hint={
+            parties.isError
+              ? 'Could not load clients; exporting all.'
+              : moreParties
+                ? `Showing the first ${partyOptions.length} clients A–Z.`
+                : undefined
+          }
+        >
+          <option value="">{parties.isPending ? 'Loading clients…' : 'All clients'}</option>
+          {partyOptions.map((party) => (
+            <option key={party.id} value={party.id}>
+              {party.display_name}
+            </option>
+          ))}
+        </Select>
 
         <div className="filter-field">
           <span className="ui-label" id="export-status-label">

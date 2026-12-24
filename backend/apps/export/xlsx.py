@@ -1,6 +1,6 @@
 """Excel (.xlsx) invoice export, built with openpyxl.
 
-GET /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue
+GET /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue&party_id=
 
 Amounts are stored as integer paise and written as rupee numbers (paise / 100, two
 decimals, Indian-style thousands formatting left to Excel). Dates are real Excel dates.
@@ -12,6 +12,7 @@ dropped instead of failing the whole export.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
@@ -24,8 +25,9 @@ from openpyxl.utils import get_column_letter
 from rest_framework.exceptions import ValidationError
 
 from apps.invoices import services
-from apps.invoices.filters import parse_date_range, parse_direction
+from apps.invoices.filters import parse_date_range, parse_direction, parse_uuid_param
 from apps.invoices.models import Invoice
+from apps.parties.models import Party
 from apps.workspaces.models import Workspace
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -59,8 +61,11 @@ BADGE_LABELS = {
 }
 
 
-def parse_export_params(params) -> dict:
-    """Validate the query string; anything unknown is a 422 with a field message."""
+def parse_export_params(params, workspace: Workspace) -> dict:
+    """Validate the query string; anything unknown is a 422 with a field message.
+
+    party_id must name a party of `workspace` (archived ones included: they keep
+    their invoices); one from another workspace is treated as unknown."""
     fmt = (params.get("format") or "xlsx").strip().lower()
     if fmt not in FORMATS:
         raise ValidationError({"format": ["Must be xlsx."]})
@@ -68,7 +73,14 @@ def parse_export_params(params) -> dict:
     if status not in STATUSES:
         raise ValidationError({"status": [f"Must be one of {', '.join(STATUSES)}."]})
     date_from, date_to = parse_date_range(params, "from", "to")
+    party = None
+    party_id = parse_uuid_param(params, "party_id")
+    if party_id:
+        party = Party.objects.filter(workspace=workspace, pk=party_id).first()
+        if party is None:
+            raise ValidationError({"party_id": ["Unknown client."]})
     return {
+        "party": party,
         "status": status,
         "date_from": date_from,
         "date_to": date_to,
@@ -77,7 +89,7 @@ def parse_export_params(params) -> dict:
 
 
 def export_queryset(
-    workspace: Workspace, *, status: str, date_from, date_to, direction=None
+    workspace: Workspace, *, status: str, date_from, date_to, direction=None, party=None
 ) -> QuerySet[Invoice]:
     """Confirmed, non-archived invoices of `workspace` (same set as the invoice list)."""
     qs = Invoice.objects.filter(
@@ -88,6 +100,8 @@ def export_queryset(
     qs = services.annotate_status(qs, workspace)
     if direction:
         qs = qs.filter(direction=direction)
+    if party is not None:
+        qs = qs.filter(party=party)
     # "unpaid" means not fully paid (partially paid included); overdue is a subset of it.
     if status == "paid":
         qs = qs.filter(payment_status="paid")
@@ -101,6 +115,16 @@ def export_queryset(
     if date_to:
         qs = qs.filter(invoice_date__lte=date_to)
     return qs.select_related("party").order_by("invoice_date", "invoice_number", "created_at")
+
+
+def export_filename(today: date, party: Party | None = None) -> str:
+    """invoices_YYYYMMDD.xlsx, or invoices_ClientName_YYYYMMDD.xlsx for one client.
+    The name is reduced to ASCII letters, digits, dots and hyphens (spaces -> "_")."""
+    stamp = f"{today:%Y%m%d}"
+    if party is None:
+        return f"invoices_{stamp}.xlsx"
+    name = re.sub(r"[^A-Za-z0-9.-]+", "_", party.display_name).strip("._-")[:60] or "client"
+    return f"invoices_{name}_{stamp}.xlsx"
 
 
 def rupees(paise: int | None) -> Decimal | None:
