@@ -36,7 +36,7 @@ from apps.parties.models import Party
 from apps.workspaces.models import Workspace
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-FORMATS = ("xlsx",)
+FORMATS = ("xlsx", "tally")  # tally: apps/export/tally.py
 STATUSES = ("all", "paid", "unpaid", "overdue")
 
 COLUMNS = [
@@ -77,7 +77,7 @@ def parse_export_params(params, workspace: Workspace) -> dict:
     their invoices); one from another workspace is treated as unknown."""
     fmt = (params.get("format") or "xlsx").strip().lower()
     if fmt not in FORMATS:
-        raise ValidationError({"format": ["Must be xlsx."]})
+        raise ValidationError({"format": ["Must be xlsx or tally."]})
     status = (params.get("status") or "all").strip().lower()
     if status not in STATUSES:
         raise ValidationError({"status": [f"Must be one of {', '.join(STATUSES)}."]})
@@ -89,6 +89,7 @@ def parse_export_params(params, workspace: Workspace) -> dict:
         if party is None:
             raise ValidationError({"party_id": ["Unknown client."]})
     return {
+        "format": fmt,
         "party": party,
         "status": status,
         "date_from": date_from,

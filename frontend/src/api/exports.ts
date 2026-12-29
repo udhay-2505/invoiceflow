@@ -38,7 +38,7 @@ export function exportInvoicesCsv(params: Omit<InvoiceListParams, 'page' | 'page
 }
 
 export interface InvoiceXlsxParams {
-  format: 'xlsx'
+  format: 'xlsx' | 'tally'
   from: string
   to: string
   status: 'all' | 'paid' | 'unpaid' | 'overdue'
@@ -49,6 +49,12 @@ export interface InvoiceXlsxParams {
 /** Excel workbook of confirmed, active invoices (amounts in rupees). */
 export function exportInvoicesXlsx(params: InvoiceXlsxParams) {
   return download('/invoices/export/', params, 'invoices.xlsx')
+}
+
+/** TallyPrime voucher XML (Import > Data > Vouchers). `company` names the Tally company
+ * ('-' leaves it out, so Tally uses the company that's open). */
+export function exportInvoicesTally(params: Omit<InvoiceXlsxParams, 'format'> & { company?: string }) {
+  return download('/invoices/export/', { ...params, format: 'tally' }, 'tally_export.xml')
 }
 
 export function exportPaymentsCsv(params: PaymentExportParams) {

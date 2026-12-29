@@ -1,9 +1,11 @@
-import { Download, FileSpreadsheet } from 'lucide-react'
+import { Download, FileCode2, FileSpreadsheet, Info } from 'lucide-react'
 import { useState } from 'react'
-import { exportInvoicesXlsx } from '../../api/exports'
+import { exportInvoicesTally, exportInvoicesXlsx } from '../../api/exports'
 import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
+import { useMe } from '../../hooks/useAuth'
 import { useParties } from '../../hooks/useParties'
 import type { InvoiceDirection } from '../../types/api'
 import {
@@ -15,8 +17,13 @@ import {
   type ExportStatus,
 } from './exportRange'
 
+type ExportFormat = 'xlsx' | 'tally'
+
+/** Ledger names the Tally XML uses (apps/export/tally.py); they must exist in Tally. */
+const TALLY_LEDGERS = ['IGST', 'CGST', 'SGST'] as const
+
 /**
- * "Export invoices" modal: pick a date range and status, download an .xlsx.
+ * "Export invoices" modal: pick a format (Excel or Tally XML), a date range and status.
  * The list's direction tab carries over, and its status chip preselects the status.
  */
 export function ExportInvoicesDialog({
@@ -38,6 +45,11 @@ export function ExportInvoicesDialog({
   const [custom, setCustom] = useState(() => presetRange('this_month', today))
   const [status, setStatus] = useState<ExportStatus>(() => exportStatusFor(listStatus))
   const [partyId, setPartyId] = useState('') // '' = all clients
+  const [format, setFormat] = useState<ExportFormat>('xlsx')
+  const workspace = useMe().data?.workspace
+  const [company, setCompany] = useState<string | null>(null) // null = workspace default
+  const defaultCompany = workspace ? workspace.legal_name || workspace.name : ''
+  const tallyCompany = (company ?? defaultCompany).trim()
   // Active parties, A–Z (the API's page cap is 100).
   const parties = useParties({ page_size: 100 })
   const partyOptions = parties.data?.data ?? []
@@ -53,14 +65,15 @@ export function ExportInvoicesDialog({
     setBusy(true)
     setError(null)
     try {
-      await exportInvoicesXlsx({
-        format: 'xlsx',
+      const params = {
         from: range.from,
         to: range.to,
         status,
         direction: direction || undefined,
         party_id: partyId || undefined,
-      })
+      }
+      if (format === 'tally') await exportInvoicesTally({ ...params, company: tallyCompany || '-' })
+      else await exportInvoicesXlsx({ ...params, format: 'xlsx' })
       onClose()
     } catch {
       setError('Export failed — please try again.')
@@ -72,6 +85,55 @@ export function ExportInvoicesDialog({
   return (
     <Modal title="Export invoices" onClose={onClose} closeDisabled={busy}>
       <div className="export-dialog">
+        <div className="filter-field">
+          <span className="ui-label" id="export-format-label">
+            Format
+          </span>
+          <div className="segmented-flat" role="group" aria-labelledby="export-format-label">
+            <button type="button" aria-pressed={format === 'xlsx'} onClick={() => setFormat('xlsx')}>
+              Excel (.xlsx)
+            </button>
+            <button type="button" aria-pressed={format === 'tally'} onClick={() => setFormat('tally')}>
+              Export to Tally XML
+            </button>
+          </div>
+        </div>
+
+        {format === 'tally' && (
+          <>
+            <div className="tally-info" role="note">
+              <Info size={15} aria-hidden="true" />
+              <div>
+                <p>Before importing, ensure your Tally company has these ledgers:</p>
+                <ul>
+                  <li>One ledger per client/supplier (matching names exactly)</li>
+                  <li>{TALLY_LEDGERS.join(', ')} tax ledgers</li>
+                  <li>
+                    A sales/income ledger named <strong>Service Income</strong>
+                  </li>
+                  <li>
+                    A purchase/expense ledger named <strong>Purchase</strong>
+                  </li>
+                  <li>
+                    A <strong>Round Off</strong> ledger, if you export shipping invoices
+                  </li>
+                </ul>
+                <p className="muted">
+                  Receivables become Sales vouchers and payables (bills) Purchase vouchers. In TallyPrime: Gateway of
+                  Tally → Import → Data → Vouchers.
+                </p>
+              </div>
+            </div>
+            <Input
+              label="Tally company name"
+              value={company ?? defaultCompany}
+              maxLength={100}
+              onChange={(e) => setCompany(e.target.value)}
+              hint="Must match the company name in Tally exactly. Leave it blank to import into the company that's open."
+            />
+          </>
+        )}
+
         <div className="filter-field">
           <span className="ui-label" id="export-range-label">
             Invoice date
@@ -181,11 +243,16 @@ export function ExportInvoicesDialog({
             disabled={missing || inverted}
             onClick={onDownload}
           >
-            {busy ? 'Preparing…' : 'Download .xlsx'}
+            {busy ? 'Preparing…' : format === 'tally' ? 'Download .xml' : 'Download .xlsx'}
           </Button>
         </div>
         <p className="export-dialog-note muted">
-          <FileSpreadsheet size={13} aria-hidden="true" /> Amounts in rupees. Archived and pending-review invoices are left out.
+          {format === 'tally' ? (
+            <FileCode2 size={13} aria-hidden="true" />
+          ) : (
+            <FileSpreadsheet size={13} aria-hidden="true" />
+          )}{' '}
+          Amounts in rupees. Archived and pending-review invoices are left out.
         </p>
       </div>
     </Modal>

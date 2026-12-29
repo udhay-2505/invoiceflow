@@ -14,7 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 
-from apps.export import xlsx
+from apps.export import tally, xlsx
 from apps.export.views import log_export
 from apps.extraction import services as extraction_services
 from apps.invoices import gst as gst_rules
@@ -148,7 +148,9 @@ class InvoiceViewSet(
     GET    /api/invoices/import/template/   invoices_template.xlsx
     POST   /api/invoices/import/preview/    file -> new/duplicate/error per invoice (saves nothing)
     POST   /api/invoices/import/confirm/    file + decisions {"<invoice no>": "update"} -> summary
-    GET    /api/invoices/export/?format=xlsx&from=&to=&status=all|paid|unpaid|overdue
+    GET    /api/invoices/export/?format=xlsx|tally&from=&to=&status=all|paid|unpaid|overdue
+                                        (tally: TallyPrime voucher XML, apps/export/tally.py;
+                                        &company= names the Tally company)
                                         Excel download of confirmed, active invoices
                                         (optional &direction=&party_id=); see
                                         apps/export/xlsx.py
@@ -433,13 +435,22 @@ class InvoiceViewSet(
 
     @action(detail=False, methods=["get"], content_negotiation_class=FileFormatNegotiation)
     def export(self, request: Request) -> HttpResponse:
-        """Download invoices as .xlsx (amounts in rupees, two decimals)."""
+        """Download invoices as .xlsx (amounts in rupees, two decimals) or Tally XML."""
         workspace = self.get_workspace()
         filters = xlsx.parse_export_params(request.query_params, workspace)
-        content, count = xlsx.build_workbook(xlsx.export_queryset(workspace, **filters))
-        log_export(request, "invoices", count, action="xlsx_export")
-        filename = xlsx.export_filename(services.workspace_today(workspace), filters["party"])
-        response = HttpResponse(content, content_type=xlsx.XLSX_CONTENT_TYPE)
+        fmt = filters.pop("format")
+        today = services.workspace_today(workspace)
+        if fmt == "tally":
+            company = tally.parse_company(request.query_params, workspace)
+            content, count = tally.build_xml(xlsx.export_queryset(workspace, **filters), company)
+            log_export(request, "invoices", count, action="tally_export")
+            filename, content_type = tally.export_filename(today), tally.XML_CONTENT_TYPE
+        else:
+            content, count = xlsx.build_workbook(xlsx.export_queryset(workspace, **filters))
+            log_export(request, "invoices", count, action="xlsx_export")
+            filename = xlsx.export_filename(today, filters["party"])
+            content_type = xlsx.XLSX_CONTENT_TYPE
+        response = HttpResponse(content, content_type=content_type)
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"

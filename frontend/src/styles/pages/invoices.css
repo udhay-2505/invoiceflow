@@ -532,3 +532,29 @@ tr:hover .row-menu-trigger,
   margin: 0;
   font-size: var(--text-label);
 }
+
+.tally-info {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #1a56db 25%, transparent);
+  background: color-mix(in srgb, #1a56db 6%, transparent);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+
+.tally-info > svg {
+  flex: none;
+  margin-top: 2px;
+  color: #1a56db;
+}
+
+.tally-info p {
+  margin: 0;
+}
+
+.tally-info ul {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
