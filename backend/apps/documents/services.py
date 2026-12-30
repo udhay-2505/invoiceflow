@@ -1,8 +1,10 @@
 """Document upload and deletion.
 
-The MIME type is sniffed from the file's bytes with python-magic; the client's
-Content-Type and filename extension are never trusted. Files are stored under a
-UUID key; the original filename is kept for display only.
+The MIME type comes from the file's own signature bytes (sniff_mime_type); the client's
+Content-Type and filename extension are never trusted. Only PDF, JPEG, PNG and WebP are
+accepted, so a built-in signature check covers them exactly (no libmagic needed, which
+Railway's image didn't reliably provide: the old fallback trusted the extension there).
+Files are stored under a UUID key; the original filename is kept for display only.
 """
 
 from __future__ import annotations
@@ -11,11 +13,6 @@ import os
 import unicodedata
 from dataclasses import dataclass
 
-try:
-    import magic
-    _magic_available = True
-except ImportError:
-    _magic_available = False
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
@@ -41,12 +38,26 @@ class UploadResult:
     invoice: Invoice
 
 
+PDF_HEADER_WINDOW = 1024  # like PDF readers, allow a little junk before "%PDF-"
+
+
+def mime_from_signature(head: bytes) -> str:
+    """The MIME type of PDF/JPEG/PNG/WebP bytes, else application/octet-stream."""
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if b"%PDF-" in head[:PDF_HEADER_WINDOW]:
+        return "application/pdf"
+    return "application/octet-stream"
+
+
 def sniff_mime_type(file: UploadedFile) -> str:
     head = file.read(SNIFF_BYTES)
     file.seek(0)
-    if not _magic_available:
-        return "application/octet-stream"
-    return magic.from_buffer(head, mime=True)
+    return mime_from_signature(head)
 
 
 def clean_filename(name: str | None) -> str:
@@ -69,17 +80,7 @@ def validate_upload(file: UploadedFile) -> str:
             f"The file is too large ({file.size / 1_048_576:.1f} MB). "
             f"The limit is {max_bytes // 1_048_576} MB."
         )
-    mime_type = sniff_mime_type(file)
-    if mime_type == "application/octet-stream":
-        ext = os.path.splitext(file.name or "")[1].lower()
-        ext_to_mime = {
-            ".pdf": "application/pdf",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".png": "image/png",
-            ".webp": "image/webp",
-        }
-        mime_type = ext_to_mime.get(ext, "application/octet-stream")
+    mime_type = sniff_mime_type(file)  # from the bytes; the name/extension never counts
     if mime_type not in ALLOWED_MIME_TYPES:
         raise UploadRejected("Unsupported file type. Upload a PDF, JPG, PNG or WebP file.")
     return mime_type

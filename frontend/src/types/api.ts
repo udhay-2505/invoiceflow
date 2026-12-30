@@ -46,6 +46,8 @@ export interface User {
   email: string
   name: string
   phone: string
+  /** False until the address is proven (verification link, Google, invite or password reset). */
+  email_verified: boolean
   /** Role in the ACTIVE workspace (Phase 15). UI hint only: the server enforces roles. */
   role: WorkspaceRole
   /** The active workspace (session). */

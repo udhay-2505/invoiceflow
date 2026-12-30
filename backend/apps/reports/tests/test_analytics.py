@@ -708,12 +708,12 @@ class TestReportApi:
     def test_party_statement_requires_party(self, auth_client):
         assert auth_client.get("/api/reports/party-statement/").status_code == 422
 
-    def test_party_statement_other_workspace_is_403(self, auth_client, other_user):
+    def test_party_statement_other_workspace_is_404(self, auth_client, other_user):
         other = Party.objects.create(
             workspace=other_user.profile.workspace, type="customer", display_name="Other"
         )
         response = auth_client.get(f"/api/reports/party-statement/?party_id={other.id}")
-        assert response.status_code == 403
+        assert response.status_code == 404
 
     def test_party_statement(self, auth_client, customer, make_invoice):
         make_invoice(5_000)

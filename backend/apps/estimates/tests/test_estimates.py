@@ -115,15 +115,15 @@ class TestCreateAndRead:
         assert response.status_code == 422
         assert error_field in response.json()["error"]["fields"]
 
-    def test_other_workspace_is_403(self, auth_client, other_client, party):
+    def test_other_workspace_is_404(self, auth_client, other_client, party):
         estimate = create(auth_client, party)
-        assert other_client.get(detail(estimate["id"])).status_code == 403
+        assert other_client.get(detail(estimate["id"])).status_code == 404
         assert (
             other_client.put(detail(estimate["id"]), {"notes": "x"}, format="json").status_code
-            == 403
+            == 404
         )
-        assert other_client.delete(detail(estimate["id"])).status_code == 403
-        assert post(other_client, estimate["id"], "convert/").status_code == 403
+        assert other_client.delete(detail(estimate["id"])).status_code == 404
+        assert post(other_client, estimate["id"], "convert/").status_code == 404
         assert other_client.get(URL).json()["data"] == []
 
     def test_other_workspace_party_is_403(self, auth_client, other_user):

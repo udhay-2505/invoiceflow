@@ -86,6 +86,16 @@ class TestUpload:
         assert response.status_code == 201
         assert Document.objects.get().mime_type == "application/pdf"
 
+    def test_html_named_pdf_is_rejected(self, auth_client, upload_dir):
+        fake = SimpleUploadedFile(
+            "invoice.pdf", b"<html><script>alert(1)</script></html>", "application/pdf"
+        )
+        response = auth_client.post(
+            "/api/documents/upload/", {"file": fake, "direction": "incoming"}, format="multipart"
+        )
+        assert response.status_code == 422
+        assert stored_files(upload_dir) == []
+
     def test_too_large_rejected(self, auth_client, settings, upload_dir):
         settings.MAX_UPLOAD_SIZE_BYTES = 10_485_760
         big = SAMPLE_FILES["pdf"][1] + b"0" * (10_485_760 + 1 - len(SAMPLE_FILES["pdf"][1]))
@@ -173,6 +183,14 @@ class TestFilenameCleaning:
 
 
 class TestFileStreaming:
+    def test_missing_file_is_404_not_500(self, auth_client, upload, upload_dir):
+        document_id = upload("pdf").json()["data"]["document_id"]
+        for path in stored_files(upload_dir):
+            path.unlink()  # e.g. lost in a deploy before uploads were on a volume
+        response = auth_client.get(file_url(document_id))
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "file_missing"
+
     def test_owner_gets_file_inline(self, auth_client, upload):
         document_id = upload("pdf").json()["data"]["document_id"]
         response = auth_client.get(file_url(document_id))
@@ -196,11 +214,11 @@ class TestFileStreaming:
         response = auth_client.get(file_url(document_id) + "?download=1")
         assert response["Content-Disposition"].startswith("attachment")
 
-    def test_other_workspace_gets_403(self, upload, other_client):
+    def test_other_workspace_gets_404(self, upload, other_client):
         document_id = upload("pdf").json()["data"]["document_id"]
         response = other_client.get(file_url(document_id))
-        assert response.status_code == 403
-        assert response.json()["error"]["code"] == "workspace_scope"
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "not_found"
 
     def test_unknown_document_404(self, auth_client):
         response = auth_client.get(file_url("00000000-0000-0000-0000-000000000000"))
@@ -240,6 +258,31 @@ class TestDocumentDelete:
 
     def test_other_workspace_cannot_delete(self, upload, other_client, upload_dir):
         document_id = upload("pdf").json()["data"]["document_id"]
-        assert other_client.delete(f"/api/documents/{document_id}/").status_code == 403
+        assert other_client.delete(f"/api/documents/{document_id}/").status_code == 404
         assert Document.objects.filter(pk=document_id).exists()
         assert len(stored_files(upload_dir)) == 1
+
+
+class TestSignatureSniffing:
+    """Built-in signature check: no libmagic, the same on every server."""
+
+    @pytest.mark.parametrize(
+        ("head", "mime"),
+        [
+            (b"%PDF-1.7\n", "application/pdf"),
+            (b"\xef\xbb\xbf\n%PDF-1.4", "application/pdf"),  # a little junk first
+            (b"\xff\xd8\xff\xe0\x00\x10JFIF", "image/jpeg"),
+            (b"\x89PNG\r\n\x1a\n\x00\x00", "image/png"),
+            (b"RIFF\x1a\x00\x00\x00WEBPVP8 ", "image/webp"),
+            (b"RIFF\x1a\x00\x00\x00WAVEfmt ", "application/octet-stream"),
+            (b"GIF89a", "application/octet-stream"),
+            (b"PK\x03\x04", "application/octet-stream"),
+            (b"<html>", "application/octet-stream"),
+            (b"", "application/octet-stream"),
+            (b"x" * 2000 + b"%PDF-1.4", "application/octet-stream"),  # too far in
+        ],
+    )
+    def test_mime_from_signature(self, head, mime):
+        from apps.documents.services import mime_from_signature
+
+        assert mime_from_signature(head) == mime

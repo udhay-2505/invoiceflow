@@ -298,7 +298,7 @@ class TestGoalApi:
     def test_other_workspace(self, auth_client, other_client):
         goal_id = auth_client.post(URL, NEW_GOAL, format="json").json()["data"]["id"]
         assert other_client.get(URL).json()["data"] == []
-        assert other_client.delete(f"{URL}{goal_id}/").status_code == 403
+        assert other_client.delete(f"{URL}{goal_id}/").status_code == 404
 
     def test_dashboard_lists_goal_progress(self, auth_client):
         auth_client.post(URL, NEW_GOAL, format="json")

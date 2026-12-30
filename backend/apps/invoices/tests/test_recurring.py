@@ -142,9 +142,9 @@ class TestApi:
     def test_workspace_scoping(self, auth_client, other_client, party, today):
         recurring = _schedule(auth_client, party, today)
         assert other_client.get(URL).json()["data"] == []
-        assert other_client.get(f"{URL}{recurring.id}/").status_code == 403
-        assert other_client.patch(f"{URL}{recurring.id}/", {"is_active": False}).status_code == 403
-        assert other_client.delete(f"{URL}{recurring.id}/").status_code == 403
+        assert other_client.get(f"{URL}{recurring.id}/").status_code == 404
+        assert other_client.patch(f"{URL}{recurring.id}/", {"is_active": False}).status_code == 404
+        assert other_client.delete(f"{URL}{recurring.id}/").status_code == 404
         assert auth_client.get(URL).json()["meta"]["total"] == 1
 
     def test_pause_and_resume_skips_missed_occurrences(self, auth_client, party, today):

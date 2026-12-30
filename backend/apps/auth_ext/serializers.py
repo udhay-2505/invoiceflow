@@ -50,7 +50,16 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "phone", "role", "workspace", "features"]
+        fields = [
+            "id",
+            "email",
+            "email_verified",
+            "name",
+            "phone",
+            "role",
+            "workspace",
+            "features",
+        ]
         read_only_fields = fields
 
     def get_workspace(self, user: User) -> dict | None:

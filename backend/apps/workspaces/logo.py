@@ -2,14 +2,13 @@
 
 Stored through StorageBackend under logos/{workspace_id}/{uuid}.ext (the uploaded filename
 never becomes part of the key). 2 MB max; JPEG, PNG or WebP, checked from the file's
-bytes (python-magic; by extension where libmagic isn't installed, e.g. Railway) and decoded
-with Pillow, whose detected format is the type stored, so a broken image can't reach a PDF.
+bytes (signature check, apps.documents.services.sniff_mime_type) and decoded with Pillow,
+whose detected format is the type stored, so a broken image can't reach a PDF.
 """
 
 from __future__ import annotations
 
 import logging
-import os
 
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
@@ -46,10 +45,7 @@ def validate_logo(file: UploadedFile | None) -> str:
         raise LogoRejected("The logo is larger than 2 MB. Use a smaller image.")
     if file.size == 0:
         raise LogoRejected("The file is empty.")
-    mime = sniff_mime_type(file)
-    if mime == "application/octet-stream":  # no libmagic (e.g. Railway): go by the extension
-        ext = os.path.splitext(file.name or "")[1].lower()
-        mime = CONTENT_TYPE_BY_EXT.get(ext, mime)
+    mime = sniff_mime_type(file)  # from the bytes; the extension never counts
     if mime not in LOGO_MIME_TYPES:
         raise LogoRejected("Upload a JPG, PNG or WebP image.")
     try:

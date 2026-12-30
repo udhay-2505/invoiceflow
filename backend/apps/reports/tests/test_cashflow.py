@@ -392,7 +392,7 @@ class TestForecastApi:
         body = {"delay_days": 5, "invoice_ids": ["00000000-0000-0000-0000-000000000001"]}
         assert auth_client.post(SCENARIO, body, format="json").status_code == 422
 
-    def test_scenario_other_workspace_invoice_is_403(self, auth_client, ws, other_user):
+    def test_scenario_other_workspace_invoice_is_422(self, auth_client, ws, other_user):
         other_ws = other_user.profile.workspace
         party = Party.objects.create(workspace=other_ws, type="customer", display_name="X")
         theirs = Invoice.objects.create(
@@ -404,7 +404,7 @@ class TestForecastApi:
             created_by=other_user,
         )
         body = {"delay_days": 5, "invoice_ids": [str(theirs.id)]}
-        assert auth_client.post(SCENARIO, body, format="json").status_code == 403
+        assert auth_client.post(SCENARIO, body, format="json").status_code == 422
 
     def test_member_can_read_forecast_and_run_scenario(self, member_client, ws, invoice):
         inv = invoice(1_000, due_in=5)
@@ -524,13 +524,13 @@ class TestRecurringItemsApi:
         )
         assert response.status_code == 422
 
-    def test_other_workspace_item_is_403(self, auth_client, other_user):
+    def test_other_workspace_item_is_404(self, auth_client, other_user):
         theirs = item(other_user.profile.workspace, day_of_month=1)
         assert (
             auth_client.patch(f"{ITEMS}{theirs.id}/", {"label": "x"}, format="json").status_code
-            == 403
+            == 404
         )
-        assert auth_client.delete(f"{ITEMS}{theirs.id}/").status_code == 403
+        assert auth_client.delete(f"{ITEMS}{theirs.id}/").status_code == 404
 
     def test_member_read_only(self, member_client, ws):
         assert member_client.get(ITEMS).status_code == 200

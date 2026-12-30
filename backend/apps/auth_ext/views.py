@@ -3,6 +3,10 @@
 DRF only enforces CSRF for already-authenticated session users, so the anonymous
 state-changing endpoints (register, login, password reset) add csrf_protect
 explicitly; otherwise a third-party site could log a victim into an attacker's account.
+
+Every anonymous endpoint is rate limited (PublicAPIView: per client IP, plus per email
+where an account is named); login also counts wrong passwords per account. See
+invoiceflow/utils/throttling.py and settings.RATE_LIMITS.
 """
 
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
@@ -10,13 +14,18 @@ from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import status
-from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, ValidationError
+from rest_framework.exceptions import (
+    AuthenticationFailed,
+    PermissionDenied,
+    Throttled,
+    ValidationError,
+)
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.auth_ext import services
+from apps.auth_ext import services, verification
 from apps.auth_ext.models import User
 from apps.auth_ext.serializers import (
     LoginSerializer,
@@ -30,6 +39,13 @@ from apps.auth_ext.serializers import (
 from apps.workspaces.audit import diff, log_action
 from apps.workspaces.membership import WRITE_ROLES, active_membership, active_workspace
 from apps.workspaces.permissions import require_role
+from invoiceflow.utils.throttling import (
+    EmailThrottle,
+    FailureCounter,
+    ScopedThrottle,
+    client_ip,
+    email_key,
+)
 
 
 def _user_payload(request: Request, user: User) -> dict:
@@ -45,6 +61,8 @@ class PublicAPIView(APIView):
     """Anonymous endpoint that still requires a valid CSRF token on unsafe methods."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedThrottle, EmailThrottle]
+    throttle_scope = "public"  # views narrow this (e.g. "login")
 
     @method_decorator(csrf_protect)
     def dispatch(self, request, *args, **kwargs):
@@ -61,28 +79,36 @@ class CsrfView(APIView):
 
 
 class RegisterView(PublicAPIView):
+    throttle_scope = "register"
+
     def post(self, request: Request) -> Response:
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = services.register_user(**serializer.validated_data)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        # Unverified until the link is used; Google/password reset also verify it.
+        verification.send_verification_email(user)
         return Response({"data": _user_payload(request, user)}, status=status.HTTP_201_CREATED)
 
 
 class LoginView(PublicAPIView):
+    throttle_scope = "login"
+
     def post(self, request: Request) -> Response:
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = authenticate(
-            request,
-            username=serializer.validated_data["email"].lower(),
-            password=serializer.validated_data["password"],
-        )
+        email = serializer.validated_data["email"].lower()
+        failures = FailureCounter("login_failures", email_key(email))
+        if failures.blocked():
+            raise Throttled(wait=failures.wait)
+        user = authenticate(request, username=email, password=serializer.validated_data["password"])
         if user is None:
+            failures.record()
             raise AuthenticationFailed("Invalid email or password.", code="invalid_credentials")
+        failures.reset()
         login(request, user)
         # Only the client IP: never the password, session key or any token.
-        log_action(request, user, "login", {"ip": request.META.get("REMOTE_ADDR")})
+        log_action(request, user, "login", {"ip": client_ip(request)})
         return Response({"data": _user_payload(request, user)})
 
 
@@ -127,6 +153,7 @@ class MeView(APIView):
 
 class PasswordChangeView(APIView):
     role_exempt = True  # about the user, not workspace data
+    throttle_scope = "password_change"  # per user: guessing the current password
 
     def post(self, request: Request) -> Response:
         serializer = PasswordChangeSerializer(data=request.data, context={"request": request})
@@ -139,6 +166,9 @@ class PasswordChangeView(APIView):
 
 
 class PasswordResetRequestView(PublicAPIView):
+    throttle_scope = "password_reset"
+    email_throttle_scope = "password_reset_email"  # no flooding one inbox
+
     def post(self, request: Request) -> Response:
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -150,6 +180,8 @@ class PasswordResetRequestView(PublicAPIView):
 
 
 class PasswordResetConfirmView(PublicAPIView):
+    throttle_scope = "password_reset_confirm"
+
     def post(self, request: Request) -> Response:
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -162,3 +194,42 @@ class PasswordResetConfirmView(PublicAPIView):
                 {"token": ["This reset link is invalid or has expired."]}
             ) from exc
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VerifyEmailView(PublicAPIView):
+    """POST /api/auth/verify-email/ {token}: the link from the verification email."""
+
+    throttle_scope = "verify_email"
+
+    def post(self, request: Request) -> Response:
+        token = request.data.get("token") if hasattr(request.data, "get") else None
+        try:
+            user = verification.verify_token(token if isinstance(token, str) else "")
+        except verification.InvalidVerificationToken as exc:
+            raise ValidationError(
+                {"token": ["This verification link is invalid or has expired."]}
+            ) from exc
+        log_action(
+            request,
+            user,
+            "email_verified",
+            {"method": "link"},
+            workspace=user.profile.workspace,  # the link may be opened logged out
+        )
+        return Response({"data": {"email": user.email, "email_verified": True}})
+
+
+class ResendVerificationView(APIView):
+    """POST /api/auth/verify-email/resend/: email the logged-in user a new link."""
+
+    role_exempt = True  # about the user, not workspace data
+    throttle_scope = "verify_email_resend"
+
+    def post(self, request: Request) -> Response:
+        user = request.user
+        if user.email_verified:
+            return Response({"data": {"email_verified": True, "sent": False}})
+        sent = verification.send_verification_email(user)
+        return Response(
+            {"data": {"email_verified": False, "sent": sent}}, status=status.HTTP_202_ACCEPTED
+        )

@@ -8,7 +8,7 @@ GET    /api/expenses/{id}/                  detail incl. receipts
 PATCH  /api/expenses/{id}/                  partial update (total recomputed)
 DELETE /api/expenses/{id}/                  delete + its receipt files
 POST   /api/expenses/{id}/receipts/         upload a receipt (multipart "file"; 10 MB;
-                                            PDF/JPEG/PNG/WebP sniffed with python-magic)
+                                            PDF/JPEG/PNG/WebP, checked from the file bytes)
 DELETE /api/expenses/{id}/receipts/{rid}/   delete a receipt (row + file)
 GET    /api/expenses/{id}/receipts/{rid}/download/   the file (?inline=1 to view)
 GET    /api/expenses/summary/               month totals, by category, top vendors
@@ -40,6 +40,7 @@ from apps.workspaces.mixins import (
     WorkspaceScopeMixin,
     get_in_workspace_or_403,
 )
+from invoiceflow.utils.exceptions import StoredFileMissing
 from invoiceflow.utils.fields import paise_to_str
 from invoiceflow.utils.pagination import StandardPagination
 from invoiceflow.utils.views import EnvelopeMixin
@@ -236,8 +237,12 @@ class ExpenseViewSet(
         expense = self.get_object()
         receipt = self._receipt(expense, receipt_id)
         inline = request.query_params.get("inline", "").lower() in {"1", "true"}
+        try:
+            handle = get_storage_backend().open(receipt.storage_path)
+        except FileNotFoundError as exc:
+            raise StoredFileMissing() from exc
         response = FileResponse(
-            get_storage_backend().open(receipt.storage_path),
+            handle,
             content_type=receipt.mime_type,
             as_attachment=not inline,
             filename=receipt.file_name,

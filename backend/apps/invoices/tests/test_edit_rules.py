@@ -117,7 +117,7 @@ class TestArchivedIsReadOnly:
         assert auth_client.delete(detail(invoice["id"])).status_code == 200
 
 
-class TestCrossWorkspaceIs403:
+class TestCrossWorkspaceIs404:
     def test_every_invoice_endpoint(
         self, auth_client, other_client, make_confirmed_invoice, upload
     ):
@@ -138,11 +138,11 @@ class TestCrossWorkspaceIs403:
             response = getattr(other_client, method)(
                 detail(invoice_id) + suffix, {"total": "1"}, format="json"
             )
-            assert response.status_code == 403, (method, suffix, response.status_code)
-            assert response.json()["error"]["code"] == "workspace_scope"
+            assert response.status_code == 404, (method, suffix, response.status_code)
+            assert response.json()["error"]["code"] == "not_found"
 
         auth_client.post(f"{detail(confirmed)}archive/")
-        assert other_client.post(f"{detail(confirmed)}unarchive/").status_code == 403
+        assert other_client.post(f"{detail(confirmed)}unarchive/").status_code == 404
         assert Invoice.objects.get(pk=confirmed).is_archived is True
         assert Invoice.objects.filter(pk=pending).exists()
 

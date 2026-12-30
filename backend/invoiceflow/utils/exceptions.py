@@ -8,7 +8,9 @@ Mapping (ARCHITECTURE.md section 11):
     DRF ValidationError            -> 422, with field-level messages
     NotAuthenticated / AuthFailed  -> 401 (DRF would send 403 under SessionAuthentication)
     ObjectDoesNotExist / Http404   -> 404
-    WorkspaceScopeError            -> 403
+    WorkspaceScopeError            -> 403 (no active workspace; another workspace's record
+                                      is a plain 404, like a missing one)
+    Throttled (rate limits)        -> 429, "Too many requests…", Retry-After header
     IntegrityError                 -> 409
     anything unhandled             -> 500, generic message, no traceback
 """
@@ -35,6 +37,15 @@ class WorkspaceScopeError(exceptions.APIException):
     status_code = status.HTTP_403_FORBIDDEN
     default_detail = "You do not have access to this resource."
     default_code = "workspace_scope"
+
+
+class StoredFileMissing(exceptions.APIException):
+    """A record points at an uploaded file that is no longer in storage (e.g. lost in a
+    deploy before uploads were on a persistent volume)."""
+
+    status_code = status.HTTP_404_NOT_FOUND
+    default_detail = "This file is no longer available. Please upload it again."
+    default_code = "file_missing"
 
 
 class Conflict(exceptions.APIException):
@@ -118,6 +129,8 @@ def custom_exception_handler(exc: Exception, context: dict) -> Response:
         code = exc.get_codes()
         code = code if isinstance(code, str) else "error"
         messages = _flatten(exc.detail)
+        if type(exc) is exceptions.Throttled:  # subclasses (AI consultant) keep their message
+            messages = [_throttled_message(exc.wait)]
         response.data = {"error": {"message": messages[0] if messages else "Error.", "code": code}}
         return response
 
@@ -127,6 +140,15 @@ def custom_exception_handler(exc: Exception, context: dict) -> Response:
         "server_error",
         status.HTTP_500_INTERNAL_SERVER_ERROR,
     )
+
+
+def _throttled_message(wait: float | None) -> str:
+    if not wait:
+        return "Too many requests. Please wait a moment and try again."
+    minutes = max(1, round(wait / 60))
+    if wait < 60:
+        return f"Too many requests. Please try again in {int(wait) + 1} seconds."
+    return f"Too many requests. Please try again in {minutes} minute{'s' * (minutes != 1)}."
 
 
 def _view_name(context: dict) -> str:

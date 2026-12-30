@@ -16,7 +16,7 @@ from apps.documents.models import Document
 from apps.invoices.models import Invoice
 from apps.workspaces.audit import log_action
 from apps.workspaces.mixins import WorkspaceScopeMixin
-from invoiceflow.utils.exceptions import WorkspaceScopeError
+from invoiceflow.utils.exceptions import StoredFileMissing
 from invoiceflow.utils.views import EnvelopeMixin
 from services.storage import get_storage_backend
 
@@ -35,9 +35,7 @@ class DocumentScopeMixin(WorkspaceScopeMixin):
         document = self.get_queryset().filter(pk=pk).first()
         if document is not None:
             return document
-        # Not in the caller's workspace: say "forbidden" if it exists elsewhere.
-        if Document.objects.filter(pk=pk).exists():
-            raise WorkspaceScopeError()
+        # Another workspace's document is answered like a missing one.
         raise Document.DoesNotExist()
 
 
@@ -86,8 +84,12 @@ class DocumentFileView(DocumentScopeMixin, GenericAPIView):
     def get(self, request: Request, pk) -> FileResponse:
         document = self.get_document(pk)
         download = request.query_params.get("download", "").lower() in {"1", "true"}
+        try:
+            handle = get_storage_backend().open(document.storage_key)
+        except FileNotFoundError as exc:
+            raise StoredFileMissing() from exc
         response = FileResponse(
-            get_storage_backend().open(document.storage_key),
+            handle,
             content_type=document.mime_type,
             as_attachment=download,
             filename=document.original_filename,

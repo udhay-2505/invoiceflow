@@ -314,16 +314,16 @@ class TestSecurity:
         assert api_client.put(f"/api/payments/{payment_id}/", {}, format="json").status_code == 401
         assert api_client.delete(f"/api/payments/{payment_id}/").status_code == 401
 
-    def test_other_workspace_is_403(self, auth_client, other_client, invoice):
+    def test_other_workspace_is_404(self, auth_client, other_client, invoice):
         payment_id = pay(auth_client, invoice["id"]).json()["data"]["payment"]["id"]
-        assert other_client.get(payments_url(invoice["id"])).status_code == 403
-        assert pay(other_client, invoice["id"]).status_code == 403
+        assert other_client.get(payments_url(invoice["id"])).status_code == 404
+        assert pay(other_client, invoice["id"]).status_code == 404
         response = other_client.put(
             f"/api/payments/{payment_id}/", {"amount": "1.00"}, format="json"
         )
-        assert response.status_code == 403
-        assert other_client.delete(f"/api/payments/{payment_id}/").status_code == 403
-        assert other_client.get(f"/api/payments/{payment_id}/documents/").status_code == 403
+        assert response.status_code == 404
+        assert other_client.delete(f"/api/payments/{payment_id}/").status_code == 404
+        assert other_client.get(f"/api/payments/{payment_id}/documents/").status_code == 404
         assert Payment.objects.get(pk=payment_id).amount_paise == 10000
 
     def test_unknown_ids_are_404(self, auth_client):

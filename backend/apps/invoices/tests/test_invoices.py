@@ -375,7 +375,7 @@ class TestConfirm:
         assert confirm(auth_client, invoice["id"]).status_code == 409
 
     def test_other_workspace_cannot_confirm(self, other_client, pending_id):
-        assert confirm(other_client, pending_id).status_code == 403
+        assert confirm(other_client, pending_id).status_code == 404
 
 
 class TestDuplicates:
@@ -474,7 +474,7 @@ class TestDelete:
         assert len(stored_files(upload_dir)) == 1
 
     def test_other_workspace_cannot_delete(self, other_client, pending_id, upload_dir):
-        assert other_client.delete(detail(pending_id)).status_code == 403
+        assert other_client.delete(detail(pending_id)).status_code == 404
         assert Invoice.objects.filter(pk=pending_id).exists()
         assert len(stored_files(upload_dir)) == 1
 
@@ -495,15 +495,15 @@ class TestWorkspaceIsolation:
         confirmed = make_confirmed_invoice()
         assert other_client.get(URL).json()["data"] == []
         for invoice_id in (confirmed["id"], pending_id):
-            assert other_client.get(detail(invoice_id)).status_code == 403
+            assert other_client.get(detail(invoice_id)).status_code == 404
             response = other_client.put(detail(invoice_id), {"total": "1"}, format="json")
-            assert response.status_code == 403
+            assert response.status_code == 404
         assert Invoice.objects.get(pk=confirmed["id"]).total_paise == 100000
 
     def test_cannot_read_other_workspace_documents(self, other_client, make_confirmed_invoice):
         invoice = make_confirmed_invoice()
         document_id = invoice["documents"][0]["id"]
-        assert other_client.get(f"/api/documents/{document_id}/file/").status_code == 403
+        assert other_client.get(f"/api/documents/{document_id}/file/").status_code == 404
 
     def test_filter_by_foreign_party_returns_nothing(
         self, other_client, make_confirmed_invoice, party

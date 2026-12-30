@@ -17,10 +17,19 @@ logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
-def register_user(*, name: str, email: str, password: str | None, workspace_name: str) -> User:
+def register_user(
+    *,
+    name: str,
+    email: str,
+    password: str | None,
+    workspace_name: str,
+    email_verified: bool = False,
+) -> User:
     """Create the workspace (with default custom fields), the owner user and their profile."""
     workspace = create_workspace(name=workspace_name)
-    user = User.objects.create_user(email=email, password=password, name=name)
+    user = User.objects.create_user(
+        email=email, password=password, name=name, email_verified=email_verified
+    )
     UserProfile.objects.create(user=user, workspace=workspace)
     WorkspaceMembership.objects.create(workspace=workspace, user=user, role=WorkspaceRole.OWNER)
     return user
@@ -97,6 +106,11 @@ def confirm_password_reset(token: str, new_password: str) -> User:
         raise InvalidResetToken()
 
     user = record.user
+    # The reset link proves the inbox: an unverified account is claimed (verified, its
+    # client-portal links revoked; see apps.auth_ext.verification).
+    from apps.auth_ext.verification import claim_account
+
+    claim_account(user, drop_password=False)
     user.set_password(new_password)  # changes the session hash, so other sessions are logged out
     user.save(update_fields=["password", "updated_at"])
     # Tokens are hard-deleted once redeemed (DATABASE_SCHEMA.md: password_reset_tokens).

@@ -5,10 +5,10 @@ Every view that reads or writes workspace-owned data MUST inherit WorkspaceScope
 
     class PartyViewSet(WorkspaceScopeMixin, viewsets.ModelViewSet):
         queryset = Party.objects.all()
-"""
 
-from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import Http404
+A record in another workspace answers exactly like one that doesn't exist (404), so ids
+from other workspaces can't be probed (security audit #9).
+"""
 
 from apps.workspaces.membership import active_workspace
 from apps.workspaces.models import Workspace
@@ -27,22 +27,6 @@ class WorkspaceScopeMixin:
     def get_queryset(self):
         return super().get_queryset().filter(workspace=self.get_workspace())
 
-    def get_object(self):
-        """Scoped detail lookup (generic views): a record that exists in another workspace
-        is 403; one that doesn't exist at all (or a malformed id) is 404."""
-        try:
-            return super().get_object()
-        except Http404:
-            pk = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
-            model = self.get_queryset().model
-            try:
-                elsewhere = model.objects.filter(pk=pk).exists()
-            except (ValueError, DjangoValidationError):  # not a valid id
-                elsewhere = False
-            if elsewhere:
-                raise WorkspaceScopeError() from None
-            raise
-
     def perform_create(self, serializer):
         serializer.save(workspace=self.get_workspace())
 
@@ -57,15 +41,10 @@ class WorkspaceContextMixin:
 
 
 def get_in_workspace_or_403(queryset, pk, workspace: Workspace):
-    """Fetch `pk` from `queryset` within the caller's workspace.
-
-    Raises WorkspaceScopeError (403) when the object exists in another workspace, and the
-    model's DoesNotExist (404) when it doesn't exist at all. For endpoints whose spec asks
-    for 403 on a workspace mismatch rather than 404.
-    """
+    """Fetch `pk` from `queryset` within the caller's workspace, else the model's
+    DoesNotExist (404), whether or not it exists in another workspace. (The name is kept
+    for its callers; it used to answer 403 for another workspace's record.)"""
     obj = queryset.filter(pk=pk, workspace=workspace).first()
     if obj is not None:
         return obj
-    if queryset.model.objects.filter(pk=pk).exists():
-        raise WorkspaceScopeError()
     raise queryset.model.DoesNotExist()

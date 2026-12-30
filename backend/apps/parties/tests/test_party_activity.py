@@ -142,7 +142,7 @@ class TestPaymentSummary:
 class TestScoping:
     def test_other_workspace_cannot_read_party(self, other_client, party, make_confirmed_invoice):
         make_confirmed_invoice()
-        assert other_client.get(f"/api/parties/{party.id}/").status_code == 403
+        assert other_client.get(f"/api/parties/{party.id}/").status_code == 404
 
     def test_invoices_and_payments_scoped_to_workspace(
         self, auth_client, other_client, other_user, party, make_confirmed_invoice

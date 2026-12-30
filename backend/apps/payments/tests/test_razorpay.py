@@ -195,9 +195,9 @@ class TestCreateOrder:
         assert response.status_code == 409
         gateway.assert_not_called()
 
-    def test_other_workspace_is_403(self, other_client, receivable, enabled, gateway):
+    def test_other_workspace_is_404(self, other_client, receivable, enabled, gateway):
         response = other_client.post(f"/api/invoices/{receivable['id']}/razorpay-order/")
-        assert response.status_code == 403
+        assert response.status_code == 404
         gateway.assert_not_called()
 
     def test_requires_login(self, api_client, receivable, enabled):
@@ -485,5 +485,5 @@ class TestCheckoutCallbackRecords:
         response = other_client.post(
             f"/api/invoices/{receivable['id']}/razorpay-verify/", checkout_body(), format="json"
         )
-        assert response.status_code == 403
+        assert response.status_code == 404
         assert not Payment.objects.exists()

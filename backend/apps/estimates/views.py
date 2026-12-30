@@ -313,6 +313,8 @@ class EstimateViewSet(
 
 
 class EstimatePortalView(PublicAPIView):
+    throttle_scope = "portal"
+
     def get(self, request: Request, token: str) -> Response:
         try:
             estimate = services.estimate_for_token(token)
@@ -326,6 +328,8 @@ class EstimatePortalView(PublicAPIView):
 class EstimatePortalLogoView(PublicAPIView):
     """GET /api/estimate-portal/{token}/logo/ — the sender's logo, for the portal page."""
 
+    throttle_scope = "portal"
+
     def get(self, request: Request, token: str):
         try:
             estimate = services.estimate_for_token(token)
@@ -338,6 +342,8 @@ class EstimatePortalLogoView(PublicAPIView):
 
 
 class EstimatePortalRespondView(PublicAPIView):
+    throttle_scope = "portal_action"
+
     def post(self, request: Request, token: str) -> Response:
         serializer = PortalResponseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

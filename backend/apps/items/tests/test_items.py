@@ -79,12 +79,12 @@ class TestListAndScoping:
             "Hosting"
         ]
 
-    def test_other_workspace_item_is_403(self, auth_client, other_client):
+    def test_other_workspace_item_is_404(self, auth_client, other_client):
         theirs = create(other_client, name="Theirs")
-        assert auth_client.get(detail(theirs["id"])).status_code == 403
+        assert auth_client.get(detail(theirs["id"])).status_code == 404
         response = auth_client.put(detail(theirs["id"]), {"name": "Mine now"}, format="json")
-        assert response.status_code == 403
-        assert auth_client.delete(detail(theirs["id"])).status_code == 403
+        assert response.status_code == 404
+        assert auth_client.delete(detail(theirs["id"])).status_code == 404
         assert Item.objects.get(pk=theirs["id"]).name == "Theirs"
 
 

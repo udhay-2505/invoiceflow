@@ -55,7 +55,33 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "invoiceflow.utils.security_headers.ContentSecurityPolicyMiddleware",
 ]
+
+# Content-Security-Policy (invoiceflow/utils/security_headers.py; frame-ancestors is added
+# there). Third parties: Google Fonts, Google Identity Services (sign-in button), Razorpay
+# Checkout. Styles allow 'unsafe-inline' because Google's and Razorpay's widgets inject
+# <style>; scripts never do.
+CONTENT_SECURITY_POLICY = {
+    "default-src": "'self'",
+    "script-src": "'self' https://accounts.google.com/gsi/client https://checkout.razorpay.com",
+    "style-src": (
+        "'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style"
+    ),
+    "font-src": "'self' data: https://fonts.gstatic.com",
+    "img-src": "'self' data: blob: https:",
+    "connect-src": (
+        "'self' https://accounts.google.com/gsi/ https://api.razorpay.com "
+        "https://lumberjack.razorpay.com"
+    ),
+    "frame-src": (
+        "'self' blob: https://accounts.google.com https://api.razorpay.com "
+        "https://checkout.razorpay.com"
+    ),
+    "object-src": "'none'",
+    "base-uri": "'self'",
+    "form-action": "'self' https://api.razorpay.com",
+}
 
 ROOT_URLCONF = "invoiceflow.urls"
 WSGI_APPLICATION = "invoiceflow.wsgi.application"
@@ -138,7 +164,33 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "EXCEPTION_HANDLER": "invoiceflow.utils.exceptions.custom_exception_handler",
+    # Opt-in per view (throttle_scope); rates are RATE_LIMITS below.
+    "DEFAULT_THROTTLE_CLASSES": ["invoiceflow.utils.throttling.ScopedThrottle"],
 }
+
+# Rate limits (invoiceflow/utils/throttling.py): scope -> "requests/period" (s, m, h, d).
+# Keyed per client IP when anonymous, per user when logged in; *_email per address.
+RATE_LIMITS = {
+    "public": "120/m",  # baseline for every anonymous endpoint (PublicAPIView)
+    "login": "30/m",
+    "login_failures": "10/h",  # wrong passwords per account
+    "register": "10/h",
+    "google": "30/m",
+    "password_reset": "10/h",
+    "password_reset_email": "3/h",
+    "password_reset_confirm": "20/h",
+    "verify_email": "30/h",
+    "verify_email_resend": "3/h",
+    "password_change": "10/h",
+    "invite_accept": "30/h",
+    "portal": "120/m",
+    "portal_pdf": "30/m",
+    "portal_payment": "30/h",
+    "portal_action": "20/h",
+}
+# The request header carrying the real client IP behind a proxy, as a META key (e.g.
+# HTTP_X_REAL_IP). Empty: use REMOTE_ADDR (no proxy). Production sets it.
+CLIENT_IP_HEADER = env("CLIENT_IP_HEADER", default="")
 
 # File storage
 _upload_dir = Path(env("UPLOAD_DIR"))

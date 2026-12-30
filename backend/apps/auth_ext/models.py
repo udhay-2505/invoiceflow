@@ -43,6 +43,10 @@ class User(AbstractUser):
     name = models.CharField(max_length=255)
     phone = models.CharField(max_length=20, blank=True)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.OWNER)
+    # Proven ownership of `email`: the verification link, Google (verified email), a
+    # password reset or an emailed invitation. Unverified accounts can't invite people,
+    # and are "claimed" by the first of those (apps.auth_ext.verification).
+    email_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

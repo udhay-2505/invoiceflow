@@ -158,9 +158,9 @@ class TestRoles:
         assert member.delete(f"/api/expenses/{expense_id}/").status_code == 403
         assert upload(member, expense_id, sample_file("png")).status_code == 403
 
-    def test_other_workspace_is_403(self, auth_client, other_client):
+    def test_other_workspace_is_404(self, auth_client, other_client):
         expense_id = create(auth_client).json()["data"]["id"]
-        assert other_client.get(f"/api/expenses/{expense_id}/").status_code == 403
+        assert other_client.get(f"/api/expenses/{expense_id}/").status_code == 404
         assert other_client.get("/api/expenses/").json()["meta"]["total"] == 0
 
 
@@ -183,6 +183,14 @@ class TestReceipts:
         download = auth_client.get(data["download_url"])
         assert download.status_code == 200 and download["Content-Type"] == "image/png"
         assert b"".join(download.streaming_content).startswith(b"\x89PNG")
+
+    def test_missing_receipt_file_is_404_not_500(self, auth_client):
+        expense_id = create(auth_client).json()["data"]["id"]
+        data = upload(auth_client, expense_id, sample_file("png")).json()["data"]
+        get_storage_backend().local_path(ExpenseReceipt.objects.get().storage_path).unlink()
+        response = auth_client.get(data["download_url"])
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "file_missing"
 
     @pytest.mark.parametrize("kind", ["pdf", "jpg", "webp"])
     def test_other_allowed_types(self, auth_client, kind):

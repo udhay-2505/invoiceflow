@@ -60,3 +60,18 @@ export async function googleSignIn(credential: string): Promise<User> {
   const { data } = await api.post<ApiSuccess<User>>('/auth/google/', { credential })
   return data.data
 }
+
+/** Redeem an email-verification link's token. 422 (field `token`) for a bad/expired link. */
+export async function verifyEmail(token: string): Promise<{ email: string; email_verified: true }> {
+  await fetchCsrf()
+  const { data } = await api.post<ApiSuccess<{ email: string; email_verified: true }>>(
+    '/auth/verify-email/',
+    { token },
+  )
+  return data.data
+}
+
+/** Email a fresh verification link to the logged-in user. */
+export async function resendVerification(): Promise<void> {
+  await api.post('/auth/verify-email/resend/')
+}

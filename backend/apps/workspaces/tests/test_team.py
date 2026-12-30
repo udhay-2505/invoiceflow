@@ -345,12 +345,12 @@ class TestMembers:
             own.workspace_id
         )
 
-    def test_other_workspace_membership_is_403(self, auth_client, other_user):
+    def test_other_workspace_membership_is_404(self, auth_client, other_user):
         theirs = WorkspaceMembership.objects.get(user=other_user)
         response = auth_client.patch(
             f"/api/workspaces/members/{theirs.id}/", {"role": "member"}, format="json"
         )
-        assert response.status_code == 403
+        assert response.status_code == 404
 
 
 # --- role enforcement on data --------------------------------------------------------------

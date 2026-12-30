@@ -30,6 +30,8 @@ def gone(exc=None) -> Response:
 
 
 class InvoicePortalView(PublicAPIView):
+    throttle_scope = "portal"
+
     def get(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
@@ -41,6 +43,8 @@ class InvoicePortalView(PublicAPIView):
 
 
 class InvoicePortalLogoView(PublicAPIView):
+    throttle_scope = "portal"
+
     def get(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
@@ -53,6 +57,8 @@ class InvoicePortalLogoView(PublicAPIView):
 
 
 class InvoicePortalPdfView(PublicAPIView):
+    throttle_scope = "portal_pdf"
+
     def get(self, request: Request, token: str):
         try:
             invoice = portal.invoice_for_token(token)
@@ -67,6 +73,8 @@ class InvoicePortalPdfView(PublicAPIView):
 
 class InvoicePortalRazorpayOrderView(PublicAPIView):
     """Create (or reuse) a Razorpay order so the client can pay from the portal."""
+
+    throttle_scope = "portal_payment"
 
     def post(self, request: Request, token: str):
         try:
@@ -88,6 +96,8 @@ class InvoicePortalPaymentCallbackView(PublicAPIView):
     """Checkout's success handler posts here. The signature is checked, then the payment is
     confirmed with Razorpay's API and recorded (apps.payments.online); the webhook records it
     otherwise."""
+
+    throttle_scope = "portal_payment"
 
     def post(self, request: Request, token: str):
         try:

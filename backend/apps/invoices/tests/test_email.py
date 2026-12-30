@@ -134,11 +134,11 @@ class TestSendInvoice:
         assert Invoice.objects.get(pk=invoice["id"]).email_sent_at is None
         assert not AuditLog.objects.filter(action="emailed").exists()
 
-    def test_other_workspace_is_403(
+    def test_other_workspace_is_404(
         self, other_client, customer, make_confirmed_invoice, auth_client
     ):
         invoice = invoice_for(auth_client, customer, make_confirmed_invoice)
-        assert send(other_client, invoice["id"]).status_code == 403
+        assert send(other_client, invoice["id"]).status_code == 404
 
     def test_email_log(self, auth_client, customer, make_confirmed_invoice, user):
         invoice = invoice_for(auth_client, customer, make_confirmed_invoice)

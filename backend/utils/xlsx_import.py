@@ -7,12 +7,16 @@ Cells come back as stripped strings ("" when empty), except dates, which stay `d
 objects; numbers lose a spurious ".0" (a phone typed as 9876543210 reads "9876543210"),
 and a percent-formatted number reads "18%". Fully empty rows are ignored. At most
 MAX_ROWS data rows; a row equal to the template's sample row is reported, not imported.
+
+An .xlsx is a zip: a few MB can unpack to gigabytes (a "zip bomb"). The archive's listed
+sizes are checked before openpyxl opens it (MAX_UNPACKED_BYTES, MAX_ZIP_ENTRIES).
 """
 
 from __future__ import annotations
 
 import io
 import re
+import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -25,6 +29,8 @@ from rest_framework.exceptions import ValidationError
 
 MAX_ROWS = 1000
 MAX_BYTES = 5 * 1024 * 1024
+MAX_UNPACKED_BYTES = 50 * 1024 * 1024  # 1000 rows unpack to well under 1 MB
+MAX_ZIP_ENTRIES = 500
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 _BRACKETS_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]")
@@ -92,6 +98,19 @@ class _Value:
         self.value = value
 
 
+def check_unpacked_size(content: io.BytesIO) -> None:
+    """422 unless `content` is a zip whose entries unpack to a sane size."""
+    try:
+        with zipfile.ZipFile(content) as archive:
+            entries = archive.infolist()
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+        raise file_error("This file can't be read as an .xlsx workbook.") from exc
+    finally:
+        content.seek(0)
+    if len(entries) > MAX_ZIP_ENTRIES or sum(e.file_size for e in entries) > MAX_UNPACKED_BYTES:
+        raise file_error("This workbook is too large to import. Use the template.")
+
+
 def read_rows(upload, columns: list[Column], sample: dict[str, object] | None = None):
     """Parse an uploaded .xlsx. Returns (rows, sample_rows): the data rows, and the numbers of
     rows identical to the template's sample (left out of `rows`). Raises a 422 for a file
@@ -103,8 +122,10 @@ def read_rows(upload, columns: list[Column], sample: dict[str, object] | None = 
     name = (getattr(upload, "name", "") or "").lower()
     if name and not name.endswith((".xlsx", ".xlsm")):
         raise file_error("Upload an Excel .xlsx file (use the template).")
+    content = io.BytesIO(upload.read())
+    check_unpacked_size(content)
     try:
-        workbook = load_workbook(io.BytesIO(upload.read()), read_only=True, data_only=True)
+        workbook = load_workbook(content, read_only=True, data_only=True)
     except Exception as exc:  # openpyxl raises many types for a bad file
         raise file_error("This file can't be read as an .xlsx workbook.") from exc
     try:

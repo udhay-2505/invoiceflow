@@ -4772,3 +4772,10 @@ dialog.ui-modal.import-modal-preview {
 .import-summary-errors {
   color: #b91c1c;
 }
+
+.verify-email-banner .btn-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+}

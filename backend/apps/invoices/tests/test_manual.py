@@ -315,9 +315,9 @@ class TestReplaceLineItems:
             "paid",
         )
 
-    def test_other_workspace_is_403(self, auth_client, other_client, party):
+    def test_other_workspace_is_404(self, auth_client, other_client, party):
         invoice = create(auth_client, party)
-        assert replace_lines(other_client, invoice["id"], [line()]).status_code == 403
+        assert replace_lines(other_client, invoice["id"], [line()]).status_code == 404
 
     def test_empty_lines_is_422(self, auth_client, party):
         invoice = create(auth_client, party)

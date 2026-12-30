@@ -588,9 +588,9 @@ class TestApi:
         assert res.status_code == 200
         assert res.json()["data"]["as_customer"]["lifetime_revenue_paise"] == 10_000
 
-    def test_financial_profile_other_workspace_is_403(self, other_client, party):
+    def test_financial_profile_other_workspace_is_404(self, other_client, party):
         acme = party("Acme")
-        assert other_client.get(f"/api/parties/{acme.id}/financial-profile/").status_code == 403
+        assert other_client.get(f"/api/parties/{acme.id}/financial-profile/").status_code == 404
 
     def test_requires_login(self, api_client):
         assert api_client.get("/api/reports/health-score/").status_code in (401, 403)

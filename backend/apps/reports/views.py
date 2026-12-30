@@ -32,7 +32,6 @@ from apps.reports.reports import REPORTS
 from apps.workspaces.audit import log_action
 from apps.workspaces.membership import ALL_ROLES
 from apps.workspaces.mixins import WorkspaceScopeMixin
-from invoiceflow.utils.exceptions import WorkspaceScopeError
 from invoiceflow.utils.views import EnvelopeMixin
 from services import cashflow, client_intelligence, health_score
 
@@ -126,9 +125,7 @@ class CashForecastScenarioView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
             ).values_list("pk", flat=True)
         )
         missing = ids - found
-        if missing:
-            if Invoice.objects.filter(pk__in=missing).exclude(workspace=workspace).exists():
-                raise WorkspaceScopeError()
+        if missing:  # unknown, or another workspace's: the same answer either way
             raise ValidationError({"invoice_ids": ["One or more invoices weren't found."]})
         data = _forecast(
             cashflow.forecast_scenario, workspace, serializer.validated_data["delay_days"], ids

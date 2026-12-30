@@ -304,8 +304,8 @@ class TestApi:
     def test_workspace_scoping(self, auth_client, other_client, party):
         invoice = create(auth_client, party)
         url = f"/api/invoices/{invoice['id']}/shipping/"
-        assert other_client.put(url, {"port": "X"}, format="json").status_code == 403
-        assert other_client.delete(url).status_code == 403
+        assert other_client.put(url, {"port": "X"}, format="json").status_code == 404
+        assert other_client.delete(url).status_code == 404
         assert ShippingDetails.objects.get().port == "Mundra"
 
     def test_changes_are_audited(self, auth_client, party):

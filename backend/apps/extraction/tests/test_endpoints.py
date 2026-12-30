@@ -231,10 +231,20 @@ class TestExtractEndpoint:
         invoice = extract(auth_client, pending["invoice_id"]).json()["data"]["invoice"]
         assert invoice["party"]["id"] == str(chosen.id)
 
+    def test_missing_file_is_404_and_service_not_called(self, auth_client, pending, upload_dir):
+        for path in upload_dir.rglob("*"):
+            if path.is_file():
+                path.unlink()
+        canned(invoice_number="INV-001")
+        response = extract(auth_client, pending["invoice_id"])
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "file_missing"
+        assert FakeExtractionService.calls == []
+
     def test_other_workspace_cannot_extract(self, other_client, pending):
         canned(total="100")
         response = extract(other_client, pending["invoice_id"])
-        assert response.status_code == 403
+        assert response.status_code == 404
         assert not ExtractionRecord.objects.exists()
         assert FakeExtractionService.calls == []
         assert Invoice.objects.get(pk=pending["invoice_id"]).total_paise is None
@@ -264,11 +274,11 @@ class TestStoredExtraction:
         assert body["invoice"]["id"] == pending["invoice_id"]
         assert len(FakeExtractionService.calls) == calls
 
-    def test_other_workspace_403(self, auth_client, other_client, pending):
+    def test_other_workspace_404(self, auth_client, other_client, pending):
         canned(total="1")
         extract(auth_client, pending["invoice_id"])
         response = other_client.get(f"/api/invoices/{pending['invoice_id']}/extraction/")
-        assert response.status_code == 403
+        assert response.status_code == 404
 
 
 class TestConfirmHook:

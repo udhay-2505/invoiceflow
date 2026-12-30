@@ -20,6 +20,7 @@ import PartyListPage from './pages/parties/PartyListPage'
 // Less-used pages load on demand (keeps the main bundle small).
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'))
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'))
 const EstimateDetailPage = lazy(() => import('./pages/estimates/EstimateDetailPage'))
 const EstimateFormPage = lazy(() => import('./pages/estimates/EstimateFormPage'))
 const EstimateListPage = lazy(() => import('./pages/estimates/EstimateListPage'))
@@ -72,6 +73,7 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         {/* Public: no login, no app shell. */}
         <Route path="/estimate-portal/:token" element={<EstimatePortalPage />} />
         <Route path="/invoice-portal/:token" element={<InvoicePortalPage />} />

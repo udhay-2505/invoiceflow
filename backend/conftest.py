@@ -73,7 +73,8 @@ def api_client() -> APIClient:
 
 @pytest.fixture
 def make_user(db):
-    """Register a user (and their workspace) through the real service."""
+    """Register a user (and their workspace) through the real service. Verified by default
+    (an established account); pass email_verified=False for a fresh, unverified one."""
 
     def _make(email: str = "owner@example.com", workspace_name: str = "Acme Traders", **kwargs):
         return register_user(
@@ -81,6 +82,7 @@ def make_user(db):
             email=email,
             password=kwargs.get("password", DEFAULT_PASSWORD),
             workspace_name=workspace_name,
+            email_verified=kwargs.get("email_verified", True),
         )
 
     return _make
@@ -111,6 +113,16 @@ def other_client(other_user) -> APIClient:
 
 
 # --- uploads -----------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache():
+    """Rate-limit counters live in the cache: every test starts with none."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
 
 
 @pytest.fixture(autouse=True)

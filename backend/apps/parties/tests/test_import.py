@@ -2,6 +2,7 @@
 
 import io
 import json
+import zipfile
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -229,6 +230,17 @@ class TestPreview:
         response = auth_client.post(f"{BASE}/preview/", {"file": upload()}, format="multipart")
         assert response.status_code == 422
         assert message in response.json()["error"]["fields"]["file"][0]
+
+    def test_zip_bomb_is_rejected_before_parsing(self, auth_client):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            # 60 MB of zeros compresses to ~60 KB: well under the 5 MB upload limit.
+            archive.writestr("xl/sharedStrings.xml", b"\0" * (60 * 1024 * 1024))
+        upload = SimpleUploadedFile("bomb.xlsx", buffer.getvalue())
+        assert upload.size < 1024 * 1024
+        response = auth_client.post(f"{BASE}/preview/", {"file": upload}, format="multipart")
+        assert response.status_code == 422
+        assert "too large to import" in response.json()["error"]["fields"]["file"][0]
 
     def test_no_file(self, auth_client):
         response = auth_client.post(f"{BASE}/preview/", {}, format="multipart")

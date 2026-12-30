@@ -225,6 +225,19 @@ class InvitationListView(APIView):
     required_roles = OWNER_ONLY
 
     def post(self, request: Request) -> Response:
+        if not request.user.email_verified:
+            # An unverified account may belong to someone who registered another person's
+            # email (apps.auth_ext.verification): it can't add people until verified.
+            return Response(
+                {
+                    "error": {
+                        "message": "Verify your email address before inviting people. "
+                        "Use the link we emailed you, or resend it from the banner.",
+                        "code": "email_unverified",
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         serializer = InviteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         workspace = active_membership(request).workspace
@@ -283,6 +296,8 @@ class AcceptSerializer(serializers.Serializer):
 
 
 class AcceptInviteView(PublicAPIView):
+    throttle_scope = "invite_accept"
+
     def get(self, request: Request, token: str) -> Response:
         try:
             invitation = team.invitation_for_token(token)
@@ -309,6 +324,9 @@ class AcceptInviteView(PublicAPIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
                 user = request.user
+                if not user.email_verified:  # the emailed invitation proves the inbox
+                    user.email_verified = True
+                    user.save(update_fields=["email_verified", "updated_at"])
             else:
                 if User.objects.filter(email__iexact=invitation.email).exists():
                     return Response(
@@ -336,8 +354,12 @@ class AcceptInviteView(PublicAPIView):
                     _validate_password(password, User(email=invitation.email, name=name))
                 except serializers.ValidationError as exc:
                     raise serializers.ValidationError({"password": exc.detail}) from exc
+                # The invitation was emailed to this address: that proves the inbox.
                 user = User.objects.create_user(
-                    email=invitation.email.lower(), password=password, name=name
+                    email=invitation.email.lower(),
+                    password=password,
+                    name=name,
+                    email_verified=True,
                 )
                 # The invited workspace is their (only, default) workspace.
                 UserProfile.objects.create(user=user, workspace=workspace)

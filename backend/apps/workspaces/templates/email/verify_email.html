@@ -1,0 +1,8 @@
+{% extends "email/_base.html" %}
+{% block content %}
+<p style="margin:0 0 12px 0;">Hi {{ name }}, please confirm this is your email address so you can invite your team to InvoiceBook.</p>
+{% include "email/_button.html" with url=verify_url label="Verify email address" %}
+<p style="margin:0 0 12px 0;font-size:13px;color:#64748b;">This link expires in {{ expires_in }}. Or open: <a href="{{ verify_url }}" style="color:#2563eb;word-break:break-all;">{{ verify_url }}</a></p>
+<p style="margin:0;font-size:13px;color:#64748b;">If you didn't create an InvoiceBook account, you can ignore this email.</p>
+{% endblock %}
+{% block footer %}You received this because an InvoiceBook account was created with this email address.{% endblock %}

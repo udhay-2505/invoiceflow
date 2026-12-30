@@ -29,7 +29,7 @@ from apps.invoices.models import Invoice
 from apps.invoices.services import find_duplicates
 from apps.parties.models import Party
 from apps.workspaces.models import Workspace
-from invoiceflow.utils.exceptions import Conflict
+from invoiceflow.utils.exceptions import Conflict, StoredFileMissing
 from services.extraction import EXTRACTION_FIELDS, error_message, get_extraction_service
 from services.storage import get_storage_backend
 from utils.money import to_paise
@@ -358,6 +358,8 @@ def run_extraction(invoice: Invoice, workspace: Workspace) -> ExtractionOutcome:
     # The slow model call happens outside any transaction or row lock.
     service = get_extraction_service()
     path = get_storage_backend().local_path(document.storage_key)
+    if not path.is_file():
+        raise StoredFileMissing()
     result = service.extract(str(path), document.mime_type)
 
     raw_fields = {

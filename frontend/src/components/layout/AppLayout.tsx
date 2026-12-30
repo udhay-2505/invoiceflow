@@ -5,6 +5,7 @@ import { ConsultantLauncher } from '../consultant/ConsultantLauncher'
 import { MobileNav } from './MobileNav'
 import { Sidebar } from './Sidebar'
 import { useInvoiceAttentionCount } from './useInvoiceAttention'
+import { VerifyEmailBanner } from './VerifyEmailBanner'
 
 /** Shell for every logged-in page: fixed sidebar (bottom tab bar on mobile) + routed page. */
 export function AppLayout() {
@@ -42,6 +43,7 @@ export function AppLayout() {
             You have view-only access to {user.workspace.name}. Ask an owner if you need to make changes.
           </p>
         )}
+        {user && !user.email_verified && <VerifyEmailBanner email={user.email} />}
         <main className="app-main">
           <Outlet />
         </main>

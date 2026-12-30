@@ -361,12 +361,13 @@ class TestClientPortal:
         assert [i["invoice_number"] for i in body["invoices"]] == ["B-1"]
         assert api_client.get(f"/api/client-portal/{token_b}/invoices/A-1/").status_code == 404
 
-    def test_other_workspace_party_is_403(self, auth_client, other_user):
+    def test_other_workspace_party_is_404(self, auth_client, other_user):
         theirs = Party.objects.create(
             workspace=other_user.profile.workspace, type="customer", display_name="T"
         )
-        assert self.generate(auth_client, theirs).status_code == 403
-        assert auth_client.delete(f"/api/workspace/client-portal/{theirs.id}/").status_code == 403
+        # A foreign party reads as "Unknown party.", the same as a missing one.
+        assert self.generate(auth_client, theirs).status_code == 422
+        assert auth_client.delete(f"/api/workspace/client-portal/{theirs.id}/").status_code == 404
 
     def test_cross_workspace_token_cannot_reach_other_data(
         self, auth_client, other_client, api_client, other_user, make_confirmed_invoice, customer

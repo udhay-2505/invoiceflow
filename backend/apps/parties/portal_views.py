@@ -112,6 +112,8 @@ class ClientPortalRevokeView(EnvelopeMixin, WorkspaceScopeMixin, APIView):
 
 
 class ClientPortalView(PublicAPIView):
+    throttle_scope = "portal"
+
     def get(self, request: Request, token: str):
         try:
             party = links.party_for_portal_token(token)
@@ -163,6 +165,8 @@ class ClientPortalView(PublicAPIView):
 
 
 class ClientPortalInvoiceView(PublicAPIView):
+    throttle_scope = "portal"
+
     def get(self, request: Request, token: str, invoice_number: str):
         try:
             party = links.party_for_portal_token(token)
@@ -194,6 +198,8 @@ class ClientPortalInvoiceView(PublicAPIView):
 
 
 class ClientPortalLogoView(PublicAPIView):
+    throttle_scope = "portal"
+
     def get(self, request: Request, token: str):
         try:
             party = links.party_for_portal_token(token)
@@ -208,6 +214,8 @@ class ClientPortalLogoView(PublicAPIView):
 class UnsubscribeView(PublicAPIView):
     """GET /api/unsubscribe/{token}/ — called by the /unsubscribe page's script, not by the
     email link itself, so mail scanners that prefetch links don't unsubscribe anyone."""
+
+    throttle_scope = "portal"
 
     def get(self, request: Request, token: str):
         try:
